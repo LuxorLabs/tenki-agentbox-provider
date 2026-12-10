@@ -66,11 +66,14 @@ export function isCancel(value: unknown): value is Cancel {
  * fallback uses that, since stdout may still be a terminal when stdin is a pipe.
  */
 async function question(query: string, { echo = true } = {}): Promise<string | Cancel> {
+  if (process.stdin.readableEnded || process.stdin.destroyed) return CANCEL;
   const rl = echo
     ? createInterface({ input: process.stdin, output: process.stdout })
     : createInterface({ input: process.stdin, terminal: false });
   try {
-    return (await rl.question(query)).trim();
+    const controller = new AbortController();
+    rl.once('close', () => controller.abort());
+    return (await rl.question(query, { signal: controller.signal })).trim();
   } catch {
     return CANCEL;
   } finally {
@@ -111,7 +114,7 @@ export function feedSecretInput(
   let echo = '';
   const eraseOne = (): void => {
     if (input.value.length === 0) return;
-    input.value = input.value.slice(0, -1);
+    input.value = input.value.replace(/.$/su, '');
     echo += '\b \b';
   };
   for (const ch of chunk) {
@@ -163,7 +166,7 @@ export function feedSecretInput(
 function questionSecret(query: string): Promise<string | Cancel> {
   const { stdin, stdout } = process;
   stdout.write(query);
-  if (!stdin.isTTY) return question('', { echo: false });
+  if (!stdin.isTTY) return question('', { echo: false }).finally(() => line());
 
   return new Promise((resolve) => {
     stdin.setRawMode(true);

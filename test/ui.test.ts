@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { feedSecretInput, newSecretInput } from '../src/ui.js';
+import { PassThrough } from 'node:stream';
+import { describe, expect, it, vi } from 'vitest';
+import { CANCEL, feedSecretInput, newSecretInput, password } from '../src/ui.js';
+
+it.each([['', CANCEL], ['sample\n', 'sample']])('finishes a piped password on input %j', async (data, expected) => {
+  const input = new PassThrough();
+  vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
+  const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+  try {
+    const answer = password({ message: 'Token' });
+    input.end(data);
+    expect(await answer).toBe(expected);
+    expect(output.mock.calls.map(([s]) => s).join('')).toBe('Token\n> \n');
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
 
 const TOKEN = 'tk_live_SECRET123';
 
@@ -64,6 +79,11 @@ describe('feedSecretInput', () => {
     const r = run('tk_ab\u007f', 'c\u0015xy\r');
     expect(r).toMatchObject({ value: 'xy', done: 'submit' });
     expect(r.echo).toMatch(/^[*\b ]*$/);
+  });
+
+  it('erases one mask per Unicode code point', () => {
+    expect(run('x\u{10400}\b\r').value).toBe('x');
+    expect(run('\u{10400}\u0015\r').echo).toBe('*\b \b');
   });
 
   it('never echoes any typed character', () => {
