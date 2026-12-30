@@ -33,7 +33,7 @@ box becomes one Luxor Sandbox session: a full VM with its own kernel, not a shar
 ## Requirements
 
 - Node.js 22 or newer
-- The `agentbox` CLI (0.30.0 or newer; it must support provider SDK v4)
+- The `agentbox` CLI (0.31.4 or newer)
 - An OpenSSH client (`ssh` and `ssh-keygen`) on the host, used for interactive attach
 - A Luxor Agent Cloud account with a workspace and an auth token
 
@@ -138,7 +138,9 @@ taken live; the source box keeps running.
 
 - **`unknown provider "luxor"`**: the plugin isn't registered. Run
   `agentbox plugin add @luxorai/agentbox-provider` and confirm with `agentbox plugin list`.
-- **`plugin targets provider SDK vN`**: your `agentbox` CLI is too old. Update to 0.30.0 or newer.
+- **`plugin targets provider SDK vN`**: your `agentbox` CLI is too old. Update to 0.31.4 or newer.
+- **`shared runtime asset "…" not found`**: same cause. AgentBox 0.30.0 loads the plugin, but `prepare`
+  fails.
 - **Credentials not found**: check `agentbox doctor`. The token must be in the environment or in
   `~/.agentbox/secrets.env`, not a project `.env`.
 - **No base image**: run `agentbox prepare --provider luxor`. Boxes boot from a snapshot baked in

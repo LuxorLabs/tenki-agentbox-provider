@@ -68,7 +68,7 @@ minutes into a live, billable bake. Keep that property — if you change the pla
 
 Unit tests cover the logic; the lifecycle needs a real workspace. You need a Luxor auth token in
 `LUXOR_AUTH_TOKEN` (or the legacy `TENKI_AUTH_TOKEN`, or `~/.agentbox/secrets.env`) and the published
-AgentBox CLI, 0.30.0 or newer:
+AgentBox CLI, 0.31.4 or newer:
 
 ```bash
 npm i -g @madarco/agentbox
