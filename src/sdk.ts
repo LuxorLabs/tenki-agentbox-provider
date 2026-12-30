@@ -3,7 +3,7 @@
  * once and re-exports the SDK surface the rest of the package uses from a
  * single place (so tests can mock `./sdk.js` instead of the package).
  *
- * Luxor authenticates with a single workspace auth token (`tk_…`). The SDK
+ * Luxor authenticates with a single workspace auth token (`lx_…`). The SDK
  * reads `LUXOR_AUTH_TOKEN` / `TENKI_AUTH_TOKEN` from `process.env`, but we still expose
  * `resolveAuthToken()` so callers can fail loud with an actionable error
  * before the SDK throws a generic "missing auth token" deep inside an op, and

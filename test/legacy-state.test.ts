@@ -48,6 +48,18 @@ describe('prepared base', () => {
   it.each([
     { name: 'the legacy record alone', luxor: undefined, tenki: state('old'), want: 'old' },
     { name: 'the luxor record first', luxor: state('new'), tenki: state('old'), want: 'new' },
+    {
+      name: 'no legacy record behind a luxor one with an unknown schema',
+      luxor: state('x', 3),
+      tenki: state('old'),
+      want: undefined,
+    },
+    {
+      name: 'no legacy record behind an unreadable luxor one',
+      luxor: '{',
+      tenki: state('old'),
+      want: undefined,
+    },
     { name: 'no record', luxor: undefined, tenki: undefined, want: undefined },
     {
       name: 'no record with an old schema',

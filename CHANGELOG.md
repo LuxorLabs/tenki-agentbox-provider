@@ -24,7 +24,7 @@ working, and no re-bake is needed.
 ### Removed
 
 - Exported helpers with `Tenki` in their name, such as `prepareTenki` and `tenkiProvider`. Use the
-  `Luxor` equivalent.
+  `Luxor` equivalent. `luxorProviderModule` is now `providerModule`.
 
 ## 0.3.2 - 2026-12-29
 

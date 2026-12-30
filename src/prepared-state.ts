@@ -14,6 +14,8 @@
  * accepted; an older file is refused by `readPreparedState` and simply re-baked.
  */
 
+import { existsSync } from 'node:fs';
+
 import {
   preparedStatePathFor,
   readPreparedStateRaw,
@@ -49,13 +51,12 @@ export function preparedStatePath(): string {
 }
 
 export function readPreparedState(): PreparedLuxorState {
-  // Plugin 0.3.x recorded the base under `tenki`; it stays valid until the next bake.
-  for (const name of ['luxor', 'tenki']) {
-    const raw = readPreparedStateRaw(name) as Partial<PreparedLuxorState> | null;
-    // Unknown/missing schema: refuse to read it.
-    if (raw?.schema === SCHEMA) return { schema: SCHEMA, base: raw.base };
-  }
-  return { schema: SCHEMA };
+  // Plugin 0.3.x recorded the base under `tenki`; read it only until a `luxor` record exists.
+  const name = existsSync(preparedStatePath()) ? 'luxor' : 'tenki';
+  const raw = readPreparedStateRaw(name) as Partial<PreparedLuxorState> | null;
+  // Unknown/missing schema: refuse to read it, so the next prepare re-bakes.
+  if (raw?.schema !== SCHEMA) return { schema: SCHEMA };
+  return { schema: SCHEMA, base: raw.base };
 }
 
 export function writePreparedState(state: PreparedLuxorState): void {
