@@ -85,7 +85,8 @@ export async function resolveBoxUser(handle: CloudHandle): Promise<BoxUser> {
     r.exitCode !== 0 ||
     !safeName.test(name) ||
     !safeName.test(group) ||
-    !/^\/[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(home)
+    !/^\/[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(home) ||
+    home.split('/').includes('..')
   ) {
     throw new UserFacingError(
       `tenki prepare: could not read the base image's user (exit ${String(r.exitCode)}): ` +

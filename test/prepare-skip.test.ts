@@ -152,7 +152,12 @@ describe('prepareTenki box user', () => {
     expect(script).not.toContain('tenki');
   });
 
-  it.each(['', 'sandbox\nsandbox\n/\n', 'a b\nsandbox\n/home/sandbox\n'])(
+  it.each([
+    '',
+    'sandbox\nsandbox\n/\n',
+    'a b\nsandbox\n/home/sandbox\n',
+    'sandbox\nsandbox\n/home/../root\n',
+  ])(
     'stops before the install, and tears down, when the guest reports %j',
     async (guest) => {
       // The values go into root scripts, including a recursive chown of the home.
