@@ -164,6 +164,9 @@ async function shareCheckpoint(
  * snapshot id and store THAT in the manifest's `snapshotName` field — the cloud
  * create flow passes `manifest.snapshotName` straight to `provision({ snapshot })`,
  * and the Luxor backend boots from it as `createAndWait({ snapshotId })`.
+ *
+ * `list` and `remove` cover only their own name: AgentBox finds the records under
+ * every provider itself and calls `remove` on the one that holds it.
  */
 function luxorCheckpoint(name: ProviderName): ProviderCheckpoint {
   return {
