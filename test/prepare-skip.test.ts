@@ -157,18 +157,15 @@ describe('prepareTenki box user', () => {
     'sandbox\nsandbox\n/\n',
     'a b\nsandbox\n/home/sandbox\n',
     'sandbox\nsandbox\n/home/../root\n',
-  ])(
-    'stops before the install, and tears down, when the guest reports %j',
-    async (guest) => {
-      // The values go into root scripts, including a recursive chown of the home.
-      const err = await runPrepare({ snapshotExists: false, guest }).then(
-        () => undefined,
-        (e: Error & { rec: Recorded }) => e,
-      );
-      expect(err?.message).toContain("could not read the base image's user");
-      expect(err?.rec.execs).toHaveLength(1);
-      expect(err?.rec.wrote).toHaveLength(0);
-      expect(err?.rec.closed).toBe(1);
-    },
-  );
+  ])('stops before the install, and tears down, when the guest reports %j', async (guest) => {
+    // The values go into root scripts, including a recursive chown of the home.
+    const err = await runPrepare({ snapshotExists: false, guest }).then(
+      () => undefined,
+      (e: Error & { rec: Recorded }) => e,
+    );
+    expect(err?.message).toContain("could not read the base image's user");
+    expect(err?.rec.execs).toHaveLength(1);
+    expect(err?.rec.wrote).toHaveLength(0);
+    expect(err?.rec.closed).toBe(1);
+  });
 });
