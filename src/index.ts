@@ -228,6 +228,7 @@ export {
   boxExtractDir,
   stagedAssetPath,
   PREPARE_ASSETS,
+  type BoxUser,
   type PrepareAsset,
   type PrepareStep,
   type PrepareTenkiOptions,
