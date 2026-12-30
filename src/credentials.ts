@@ -1,6 +1,6 @@
 /**
- * Interactive Tenki credential setup. Single mode — paste a workspace auth
- * token (`tk_…`) from the Tenki dashboard. Persists to
+ * Interactive Luxor credential setup. Single mode — paste a workspace auth
+ * token (`lx_…`) from the Luxor dashboard. Persists to
  * `~/.agentbox/secrets.env` (the canonical store, matching daytona / hetzner /
  * vercel / e2b).
  *
@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { hostOpenCommand } from '@madarco/agentbox-provider-sdk';
 import { cancel, confirm, intro, isCancel, log, note, outro, password } from '@clack/prompts';
-import { ensureTenkiEnvLoaded, readTenkiAuthToken, reloadTenkiEnv } from './env-loader.js';
+import { ensureLuxorEnvLoaded, readLuxorAuthToken, reloadLuxorEnv } from './env-loader.js';
 import { hasUsableCredentials } from './sdk.js';
 import { writeManagedSecrets, type CredSetResult } from './secrets.js';
 
@@ -26,33 +26,38 @@ function exitOnCancel<T>(v: T | symbol): T {
   return v as T;
 }
 
-const DASHBOARD_URL = 'https://tenki.cloud';
-const DOCS_URL = 'https://tenki.cloud/docs';
+const DASHBOARD_URL = 'https://app.luxor.ai';
+const DOCS_URL = 'https://luxor.ai/docs';
 
 /**
  * Keys we manage in `~/.agentbox/secrets.env`. On reconfigure we strip prior
  * values for these before appending so the file never accumulates duplicates.
- * The LUXOR_* tokens are cleared too, since they would shadow the new value.
+ * The legacy TENKI_* tokens are cleared too, so no stale token is left behind.
  */
-const MANAGED_KEYS = ['TENKI_AUTH_TOKEN', 'LUXOR_AUTH_TOKEN', 'LUXOR_API_TOKEN'] as const;
+const MANAGED_KEYS = [
+  'LUXOR_AUTH_TOKEN',
+  'LUXOR_API_TOKEN',
+  'TENKI_AUTH_TOKEN',
+  'TENKI_API_TOKEN',
+] as const;
 
-export interface EnsureTenkiCredentialsOptions {
+export interface EnsureLuxorCredentialsOptions {
   /** Re-prompt even when valid credentials are already present. */
   force?: boolean;
 }
 
-export async function ensureTenkiCredentials(
-  opts: EnsureTenkiCredentialsOptions = {},
+export async function ensureLuxorCredentials(
+  opts: EnsureLuxorCredentialsOptions = {},
 ): Promise<void> {
-  ensureTenkiEnvLoaded();
+  ensureLuxorEnvLoaded();
 
   if (!opts.force && hasUsableCredentials()) return;
   if (!process.stdin.isTTY) return;
 
-  intro('Tenki setup');
+  intro('Luxor setup');
   note(
-    `AgentBox needs a Tenki workspace auth token to provision sandboxes.\n` +
-      `Create one in your Tenki dashboard (${DASHBOARD_URL}; see ${DOCS_URL}), then paste it below.\n` +
+    `AgentBox needs a Luxor workspace auth token to provision sandboxes.\n` +
+      `Create one in your Luxor dashboard (${DASHBOARD_URL}; see ${DOCS_URL}), then paste it below.\n` +
       `The token is stored in \`~/.agentbox/secrets.env\` (mode 0600) — no .env.local harvesting.`,
     'Credentials required',
   );
@@ -67,35 +72,35 @@ export async function ensureTenkiCredentials(
 
   const token = exitOnCancel(
     await password({
-      message: 'Paste your Tenki auth token (tk_…)',
+      message: 'Paste your Luxor auth token (lx_…)',
       validate: (v) => (v && v.trim().length > 0 ? undefined : 'Cannot be empty'),
     }),
   );
 
   persistCredentials({ authToken: token.trim() });
-  reloadTenkiEnv();
-  log.success(`Tenki credentials saved to ${secretsPath()}`);
+  reloadLuxorEnv();
+  log.success(`Luxor credentials saved to ${secretsPath()}`);
   outro('Setup complete.');
 }
 
 function persistCredentials(creds: { authToken: string }): void {
   // Atomic writer (temp-file + rename, mode 0600) so a token is never half
   // written or briefly world-readable. See ./secrets.ts.
-  writeManagedSecrets(MANAGED_KEYS, { TENKI_AUTH_TOKEN: creds.authToken });
+  writeManagedSecrets(MANAGED_KEYS, { LUXOR_AUTH_TOKEN: creds.authToken });
 }
 
 /**
  * Non-interactive credential write — the headless path an API driver uses,
- * bypassing the TTY-gated `ensureTenkiCredentials` prompts. Extracts the `token`
+ * bypassing the TTY-gated `ensureLuxorCredentials` prompts. Extracts the `token`
  * field, persists it, and returns a normalized result without echoing the secret.
  */
-export function setTenkiCredentials(fields: Record<string, string>): CredSetResult {
+export function setLuxorCredentials(fields: Record<string, string>): CredSetResult {
   const token = (fields.token ?? '').trim();
   if (!token) {
     return { ok: false, error: 'token is required', status: { configured: false } };
   }
   persistCredentials({ authToken: token });
-  const cred = readTenkiCredStatus();
+  const cred = readLuxorCredStatus();
   return { ok: true, status: { configured: cred.auth !== 'none', label: cred.auth } };
 }
 
@@ -116,16 +121,16 @@ export function secretsPath(): string {
   return resolve(homedir(), '.agentbox', 'secrets.env');
 }
 
-export interface TenkiCredStatus {
+export interface LuxorCredStatus {
   auth: 'token' | 'none';
   token?: string;
   source: 'env' | 'secrets.env' | 'none';
 }
 
-export function readTenkiCredStatus(): TenkiCredStatus {
-  const shellHad = readTenkiAuthToken() !== undefined;
-  ensureTenkiEnvLoaded();
-  const token = readTenkiAuthToken();
+export function readLuxorCredStatus(): LuxorCredStatus {
+  const shellHad = readLuxorAuthToken() !== undefined;
+  ensureLuxorEnvLoaded();
+  const token = readLuxorAuthToken();
   if (!token) return { auth: 'none', source: 'none' };
   return { auth: 'token', token, source: shellHad ? 'env' : 'secrets.env' };
 }

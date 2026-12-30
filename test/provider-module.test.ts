@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  LUXOR_PROVIDER_NAME,
+  LEGACY_PROVIDER_NAME,
   PROVIDER_NAME,
   providerModule,
   providerModules,
@@ -15,22 +15,22 @@ import {
 import manifest from '../package.json' with { type: 'json' };
 
 describe('providerModule', () => {
-  it('is named tenki', () => {
+  it('is named luxor', () => {
     // The CLI matches a plugin's provider.name against `--provider` and never
     // falls back to "the first module in the package", so a mismatch here means
-    // `--provider tenki` fails to resolve at all.
-    expect(PROVIDER_NAME).toBe('tenki');
-    expect(providerModule.provider.name).toBe('tenki');
-    expect(providerModule.backend?.name).toBe('tenki');
+    // `--provider luxor` fails to resolve at all.
+    expect(PROVIDER_NAME).toBe('luxor');
+    expect(providerModule.provider.name).toBe('luxor');
+    expect(providerModule.backend?.name).toBe('luxor');
   });
 
-  it('registers luxor as an alias of tenki with the same backend', () => {
-    // The CLI reads `providerModules` first, so tenki must stay in the list.
-    expect(providerModules.map((m) => m.provider.name)).toEqual(['tenki', 'luxor']);
-    const luxor = providerModules.find((m) => m.provider.name === LUXOR_PROVIDER_NAME)!;
-    expect(luxor.backend).toBe(providerModule.backend);
-    expect(luxor.provider.create).toBe(providerModule.provider.create);
-    expect(luxor.doctorChecks).toBe(providerModule.doctorChecks);
+  it('keeps tenki registered, so boxes saved under it stay reachable', () => {
+    expect(providerModules.map((m) => m.provider.name)).toEqual([
+      PROVIDER_NAME,
+      LEGACY_PROVIDER_NAME,
+    ]);
+    // AgentBox saves backend.name in each record and resolves the box by it later.
+    expect(providerModules.map((m) => m.backend?.name)).toEqual(['luxor', 'tenki']);
   });
 
   it('declares an API version matching the SDK it is built against', () => {

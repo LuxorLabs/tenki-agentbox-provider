@@ -96,7 +96,7 @@ describe('buildInstallPlan', () => {
   });
 
   it('installs docker and lets the box user reach the daemon', () => {
-    // In-box docker is verified working on Tenki, and the provider enables
+    // In-box docker is verified working on Luxor, and the provider enables
     // dockerd. The agent runs unprivileged, so group membership — not the socket
     // mode — is what makes `docker` usable without sudo.
     const byName = new Map(plan.map((s) => [s.name, s]));
@@ -115,11 +115,11 @@ describe('buildInstallPlan', () => {
   });
 
   it('symlinks /home/vscode without renaming the platform user', () => {
-    // agentbox-ctl hardcodes /home/vscode/... credential paths, but Tenki's base
+    // agentbox-ctl hardcodes /home/vscode/... credential paths, but Luxor's base
     // runs as `tenki` and its guest agent runs as that user.
     expect(script).toContain('/home/vscode');
     expect(script).toContain('/home/tenki');
-    // Renaming, moving or deleting the platform account would break Tenki's own
+    // Renaming, moving or deleting the platform account would break Luxor's own
     // guest agent. Adding a supplementary group (`usermod -aG docker`) is fine,
     // so this guards the destructive forms specifically.
     expect(script).not.toMatch(/usermod\s+-l\b|usermod\s[^\n]*\s-m\b|groupmod\s+-n\b|userdel/);

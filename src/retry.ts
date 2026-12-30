@@ -1,6 +1,6 @@
 /**
- * Bounded retry wrapper for Tenki SDK calls — mirrors `withE2bRetry` /
- * `withVercelRetry` in shape and intent. The Tenki API rate-limits and can
+ * Bounded retry wrapper for Luxor SDK calls — mirrors `withE2bRetry` /
+ * `withVercelRetry` in shape and intent. The Luxor API rate-limits and can
  * report transient capacity / transport errors during incidents; without
  * bounded retries those propagate as wedges in the calling lifecycle code.
  *
@@ -35,7 +35,7 @@ const DEFAULT_ATTEMPT_TIMEOUT_MS = 30_000;
 
 class AttemptTimeoutError extends Error {
   constructor(method: string, ms: number) {
-    super(`tenki ${method}: per-attempt timeout after ${String(ms)}ms`);
+    super(`luxor ${method}: per-attempt timeout after ${String(ms)}ms`);
     this.name = 'AttemptTimeoutError';
   }
 }
@@ -134,7 +134,7 @@ export function isRetriable(err: unknown, allowAmbiguous: boolean): boolean {
   return false;
 }
 
-export async function withTenkiRetry<T>(
+export async function withLuxorRetry<T>(
   opts: WithRetryOptions,
   fn: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
@@ -151,16 +151,16 @@ export async function withTenkiRetry<T>(
       if (last || !isRetriable(err, opts.retryOnAmbiguous)) throw err;
       const delay = backoff[attempt - 1] ?? backoff[backoff.length - 1] ?? 4000;
       log(
-        `tenki ${opts.method}: attempt ${String(attempt)} failed (${errorSummary(err)}); retrying in ${String(delay)}ms`,
+        `luxor ${opts.method}: attempt ${String(attempt)} failed (${errorSummary(err)}); retrying in ${String(delay)}ms`,
       );
       await sleep(delay);
     }
   }
-  throw new Error(`withTenkiRetry: exhausted attempts for ${opts.method}`);
+  throw new Error(`withLuxorRetry: exhausted attempts for ${opts.method}`);
 }
 
 function defaultRetryLog(line: string): void {
-  process.stderr.write(`\n[tenki-retry] ${line}\n`);
+  process.stderr.write(`\n[luxor-retry] ${line}\n`);
 }
 
 function sleep(ms: number): Promise<void> {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isRetriable, withTenkiRetry } from '../src/retry.js';
+import { isRetriable, withLuxorRetry } from '../src/retry.js';
 
 /** Build an Error whose `.name` matches one of the SDK's typed error classes. */
 function named(name: string): Error {
@@ -70,11 +70,11 @@ describe('isRetriable', () => {
   });
 });
 
-describe('withTenkiRetry', () => {
+describe('withLuxorRetry', () => {
   it('retries a transient Connect unavailable then returns the final value', async () => {
     let calls = 0;
     const onRetry = vi.fn();
-    const result = await withTenkiRetry(
+    const result = await withLuxorRetry(
       { method: 'test', retryOnAmbiguous: true, backoffMs: [1, 1, 1], onRetry },
       async () => {
         calls += 1;
@@ -91,7 +91,7 @@ describe('withTenkiRetry', () => {
     let calls = 0;
     const original = named('UnauthorizedError');
     await expect(
-      withTenkiRetry(
+      withLuxorRetry(
         { method: 'test', retryOnAmbiguous: true, backoffMs: [1, 1], onRetry: () => {} },
         async () => {
           calls += 1;
@@ -105,7 +105,7 @@ describe('withTenkiRetry', () => {
   it('enforces the per-attempt timeout, retries it, surfaces it on exhaustion', async () => {
     let calls = 0;
     await expect(
-      withTenkiRetry(
+      withLuxorRetry(
         {
           method: 'test',
           retryOnAmbiguous: true,
@@ -125,7 +125,7 @@ describe('withTenkiRetry', () => {
   it('passes through the first-attempt result when no error', async () => {
     const onRetry = vi.fn();
     expect(
-      await withTenkiRetry(
+      await withLuxorRetry(
         { method: 'test', retryOnAmbiguous: true, backoffMs: [1], onRetry },
         async () => 42,
       ),
@@ -135,7 +135,7 @@ describe('withTenkiRetry', () => {
 
   it('aborts each timed-out attempt and gives its retry a fresh signal', async () => {
     const signals: AbortSignal[] = [];
-    const result = await withTenkiRetry(
+    const result = await withLuxorRetry(
       {
         method: 'test',
         retryOnAmbiguous: true,

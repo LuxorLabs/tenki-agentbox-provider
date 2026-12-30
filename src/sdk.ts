@@ -1,22 +1,22 @@
 /**
- * Thin wrapper around the `@tenkicloud/sandbox` SDK. Resolves the auth token
+ * Thin wrapper around the `@luxorai/sandbox` SDK. Resolves the auth token
  * once and re-exports the SDK surface the rest of the package uses from a
  * single place (so tests can mock `./sdk.js` instead of the package).
  *
- * Tenki authenticates with a single workspace auth token (`tk_…`). The SDK
+ * Luxor authenticates with a single workspace auth token (`lx_…`). The SDK
  * reads `LUXOR_AUTH_TOKEN` / `TENKI_AUTH_TOKEN` from `process.env`, but we still expose
  * `resolveAuthToken()` so callers can fail loud with an actionable error
  * before the SDK throws a generic "missing auth token" deep inside an op, and
- * `getTenkiClient()` so the optional `TENKI_BASE_URL` / `TENKI_GATEWAY_ADDRESS`
+ * `getLuxorClient()` so the optional `LUXOR_BASE_URL` / `LUXOR_GATEWAY_ADDRESS`
  * overrides (self-hosted / staging control planes) are wired consistently.
  */
 
-import { TenkiSandbox } from '@tenkicloud/sandbox';
-import type { ClientOptions } from '@tenkicloud/sandbox';
+import { LuxorSandbox } from '@luxorai/sandbox';
+import type { ClientOptions } from '@luxorai/sandbox';
 import { UserFacingError } from '@madarco/agentbox-provider-sdk';
-import { ensureTenkiEnvLoaded, readTenkiAuthToken, readTenkiEnv } from './env-loader.js';
+import { ensureLuxorEnvLoaded, readLuxorAuthToken, readLuxorEnv } from './env-loader.js';
 
-export { TenkiSandbox };
+export { LuxorSandbox };
 // The template API is deliberately unused: `prepare` bakes its base from a
 // builder sandbox instead (see the header of ./prepare.ts for why). The
 // `Template*` types below are re-exported for completeness of this seam; no
@@ -37,7 +37,7 @@ export type {
   TemplateBuild,
   TemplateBuildEvent,
   TemplateImage,
-} from '@tenkicloud/sandbox';
+} from '@luxorai/sandbox';
 export {
   SandboxError,
   MissingAuthTokenError,
@@ -53,24 +53,24 @@ export {
   RateLimitedError,
   InvalidStateError,
   FileNotFoundError,
-} from '@tenkicloud/sandbox';
+} from '@luxorai/sandbox';
 
 /**
- * Return the configured Tenki auth token. Throws an actionable error when
+ * Return the configured Luxor auth token. Throws an actionable error when
  * nothing is configured. Idempotent — env-loader caches itself after the
  * first call.
  */
 export function resolveAuthToken(): string {
-  ensureTenkiEnvLoaded();
-  const t = readTenkiAuthToken();
+  ensureLuxorEnvLoaded();
+  const t = readLuxorAuthToken();
   if (!t) {
     // UserFacingError (not a plain Error): AgentBox prints these as a clean
     // message, where anything else also dumps a stack trace at the user.
     throw new UserFacingError(
-      'Tenki credentials not configured.\n' +
-        'Set LUXOR_AUTH_TOKEN (your auth token from https://tenki.cloud; TENKI_AUTH_TOKEN is ' +
+      'Luxor credentials not configured.\n' +
+        'Set LUXOR_AUTH_TOKEN (your auth token from https://app.luxor.ai; TENKI_AUTH_TOKEN is ' +
         'still accepted as the legacy fallback) in the environment ' +
-        'or in ~/.agentbox/secrets.env. Running `agentbox create --provider tenki` on a ' +
+        'or in ~/.agentbox/secrets.env. Running `agentbox create --provider luxor` on a ' +
         'terminal also prompts for it.',
     );
   }
@@ -79,20 +79,20 @@ export function resolveAuthToken(): string {
 
 /** True when an auth token is configured. Used by the credential gate. */
 export function hasUsableCredentials(): boolean {
-  ensureTenkiEnvLoaded();
-  return Boolean(readTenkiAuthToken());
+  ensureLuxorEnvLoaded();
+  return Boolean(readLuxorAuthToken());
 }
 
 /**
- * Construct a `TenkiSandbox` client wired to the configured credentials and
+ * Construct a `LuxorSandbox` client wired to the configured credentials and
  * any control-plane overrides. Each call returns a fresh client — the CLI is a
  * short-lived process per command, so we don't bother caching one.
  */
-export function getTenkiClient(): TenkiSandbox {
+export function getLuxorClient(): LuxorSandbox {
   const opts: ClientOptions = { authToken: resolveAuthToken() };
-  const baseUrl = readTenkiEnv('BASE_URL');
+  const baseUrl = readLuxorEnv('BASE_URL');
   if (baseUrl) opts.baseUrl = baseUrl;
-  const gatewayAddress = readTenkiEnv('GATEWAY_ADDRESS');
+  const gatewayAddress = readLuxorEnv('GATEWAY_ADDRESS');
   if (gatewayAddress) opts.gatewayAddress = gatewayAddress;
-  return new TenkiSandbox(opts);
+  return new LuxorSandbox(opts);
 }

@@ -1,5 +1,5 @@
 /**
- * Publish smoke test for @tenkicloud/agentbox-provider.
+ * Publish smoke test for @luxorai/agentbox-provider.
  *
  * A local build can't catch a broken *published artifact* — a file missing from
  * `files`, or an export that never made it into dist/. This packs the package
@@ -8,7 +8,7 @@
  *
  *   - dist/index.js + dist/index.d.ts shipped
  *   - dist/attach-helper.cjs shipped (buildAttach spawns it as `node <path>`)
- *   - a `providerModule` export whose `provider.name` is exactly `tenki`
+ *   - a `providerModule` export whose `provider.name` is exactly `luxor`
  *     (the CLI matches on provider.name and refuses a mismatch)
  *   - the required ProviderModule members are present and callable-shaped
  *   - package.json declares `agentbox.providerApiVersion` in the range the
@@ -24,9 +24,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const PKG_NAME = '@tenkicloud/agentbox-provider';
+const PKG_NAME = '@luxorai/agentbox-provider';
 const PKG_DIR = resolve(fileURLToPath(import.meta.url), '..', '..');
-const PROVIDER_NAME = 'tenki';
+const PROVIDER_NAME = 'luxor';
 
 /** Files that must exist inside the installed package. */
 const REQUIRED_FILES = ['dist/index.js', 'dist/index.d.ts', 'dist/attach-helper.cjs'];
@@ -42,7 +42,7 @@ function run(cmd, args, cwd) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'agentbox-tenki-validate-'));
+const tmp = mkdtempSync(join(tmpdir(), 'agentbox-luxor-validate-'));
 const failures = [];
 
 try {
@@ -62,7 +62,7 @@ try {
   mkdirSync(consumer, { recursive: true });
   writeFileSync(
     join(consumer, 'package.json'),
-    JSON.stringify({ name: 'tenki-validate-consumer', private: true, version: '1.0.0' }, null, 2),
+    JSON.stringify({ name: 'luxor-validate-consumer', private: true, version: '1.0.0' }, null, 2),
   );
   console.log('[validate] installing the tarball in isolation');
   run('npm', ['install', '--no-audit', '--no-fund', tgz], consumer);
@@ -116,7 +116,7 @@ try {
       }
       // The CLI resolves a plugin by matching provider.name against the
       // requested `--provider`, and never falls back — a wrong name here means
-      // `--provider tenki` silently fails to resolve.
+      // `--provider luxor` silently fails to resolve.
       if (pm.provider?.name !== PROVIDER_NAME) {
         failures.push(
           `provider.name is ${JSON.stringify(pm.provider?.name)}, expected ${JSON.stringify(PROVIDER_NAME)}`,
@@ -125,11 +125,12 @@ try {
       for (const member of REQUIRED_PROVIDER_MEMBERS) {
         if (pm.provider?.[member] === undefined) failures.push(`provider.${member} is missing`);
       }
-      // The CLI prefers `providerModules` over `providerModule`, so tenki must stay in it.
+      // The CLI prefers `providerModules` over `providerModule`, and boxes saved
+      // under the old `tenki` name need it to stay in the list.
       const names = (mod.providerModules ?? []).map((m) => m.provider?.name);
-      if (JSON.stringify(names) !== JSON.stringify([PROVIDER_NAME, 'luxor'])) {
+      if (JSON.stringify(names) !== JSON.stringify([PROVIDER_NAME, 'tenki'])) {
         failures.push(
-          `providerModules names are ${JSON.stringify(names)}, expected ["tenki","luxor"]`,
+          `providerModules names are ${JSON.stringify(names)}, expected ["luxor","tenki"]`,
         );
       }
     }

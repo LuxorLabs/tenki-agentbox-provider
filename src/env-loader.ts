@@ -1,23 +1,20 @@
 /**
- * Tenki env auto-loader. The `@tenkicloud/sandbox` SDK reads `LUXOR_AUTH_TOKEN`
- * and `TENKI_AUTH_TOKEN` from `process.env` (and we honor optional `TENKI_BASE_URL` /
- * `TENKI_GATEWAY_ADDRESS` overrides for non-default / self-hosted control
- * planes). We seed those from `~/.agentbox/secrets.env` — the store AgentBox's
- * built-in cloud providers use — so the SDK Just Works after a one-time setup.
+ * Luxor env auto-loader. Seeds `LUXOR_*` settings from `~/.agentbox/secrets.env`,
+ * the store AgentBox's built-in cloud providers use, so a one-time setup is enough.
  *
  * Lookup order (first wins; process.env is never overwritten):
  *   1. `process.env` (already set in the shell).
- *   2. `~/.agentbox/secrets.env` — written by the credential prompt.
+ *   2. `~/.agentbox/secrets.env`, written by the credential prompt.
  *
- * `TENKI_API_TOKEN` is accepted as an alias for `TENKI_AUTH_TOKEN`. Every key
- * also has a `LUXOR_*` equivalent that wins over all `TENKI_*` keys; read them
- * through `readTenkiEnv` rather than `process.env`.
+ * Every key also has a legacy `TENKI_*` spelling, read only when no `LUXOR_*`
+ * one is set: plugin 0.3.x saved tokens under it. Read values through
+ * `readLuxorEnv` rather than `process.env`.
  *
  * Project-level `.env` / `.env.local` are intentionally NOT consulted: those
  * files belong to the app code being developed. Put host credentials in
  * `~/.agentbox/secrets.env` (or the shell env).
  *
- * Only TENKI- and LUXOR-prefixed keys are imported; the rest of the file is left alone.
+ * Only LUXOR- and TENKI-prefixed keys are imported; the rest of the file is left alone.
  * Idempotent and side-effect-free after the first call.
  */
 
@@ -26,13 +23,13 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 
 const ENV_SUFFIXES = ['AUTH_TOKEN', 'API_TOKEN', 'BASE_URL', 'GATEWAY_ADDRESS'] as const;
-const TENKI_KEYS = [
+const ENV_KEYS = [
   ...ENV_SUFFIXES.map((s) => `LUXOR_${s}`),
   ...ENV_SUFFIXES.map((s) => `TENKI_${s}`),
 ];
 
 /** Every `LUXOR_<suffix>` is tried (in order) before any legacy `TENKI_<suffix>`. */
-export function readTenkiEnv(...suffixes: string[]): string | undefined {
+export function readLuxorEnv(...suffixes: string[]): string | undefined {
   for (const prefix of ['LUXOR_', 'TENKI_']) {
     for (const suffix of suffixes) {
       const value = process.env[`${prefix}${suffix}`];
@@ -52,23 +49,16 @@ export function readAgentboxEnv(suffix: string): string | undefined {
 }
 
 /** The configured auth token: `LUXOR_AUTH_TOKEN` > `LUXOR_API_TOKEN` > `TENKI_AUTH_TOKEN` > `TENKI_API_TOKEN`. */
-export function readTenkiAuthToken(): string | undefined {
-  return readTenkiEnv('AUTH_TOKEN', 'API_TOKEN');
+export function readLuxorAuthToken(): string | undefined {
+  return readLuxorEnv('AUTH_TOKEN', 'API_TOKEN');
 }
 
 let loaded = false;
 
-export function ensureTenkiEnvLoaded(): void {
+export function ensureLuxorEnvLoaded(): void {
   if (loaded) return;
   loaded = true;
-  importTenkiFromFile(resolve(homedir(), '.agentbox', 'secrets.env'), TENKI_KEYS);
-  // `TENKI_AUTH_TOKEN` is the name the Tenki SDK reads and the one we write.
-  // `TENKI_API_TOKEN` is accepted as an alias because it's the more common
-  // spelling to reach for; normalize it once here so nothing downstream has to
-  // know about two names.
-  if (!process.env.TENKI_AUTH_TOKEN && process.env.TENKI_API_TOKEN) {
-    process.env.TENKI_AUTH_TOKEN = process.env.TENKI_API_TOKEN;
-  }
+  importLuxorFromFile(resolve(homedir(), '.agentbox', 'secrets.env'), ENV_KEYS);
 }
 
 /**
@@ -76,12 +66,12 @@ export function ensureTenkiEnvLoaded(): void {
  * credential flow after it persists the token, so the same process can pick it
  * up without a restart.
  */
-export function reloadTenkiEnv(): void {
+export function reloadLuxorEnv(): void {
   loaded = false;
-  ensureTenkiEnvLoaded();
+  ensureLuxorEnvLoaded();
 }
 
-function importTenkiFromFile(path: string, keys: readonly string[]): void {
+function importLuxorFromFile(path: string, keys: readonly string[]): void {
   if (!existsSync(path)) return;
   let body: string;
   try {

@@ -4,7 +4,7 @@ Run [AgentBox](https://agent-box.sh) coding agents in [Luxor Sandbox](https://lu
 Luxor Agent Cloud by Luxor AI. A community provider plugin, published as its own package and
 registered with `agentbox plugin add`.
 
-The old `@tenkicloud/agentbox-provider` name keeps working and publishes the same code.
+The old `@tenkicloud/agentbox-provider` name still publishes the same code.
 
 ## What Luxor Sandbox is
 
@@ -42,10 +42,10 @@ box becomes one Luxor Sandbox session: a full VM with its own kernel, not a shar
 ```bash
 npm i -g @luxorai/agentbox-provider
 agentbox plugin add @luxorai/agentbox-provider
-agentbox plugin list            # -> tenki, luxor … (SDK v4)
+agentbox plugin list            # -> luxor, tenki … (SDK v4)
 ```
 
-AgentBox does not know about the `luxor` and `tenki` providers until `plugin add` records them. A
+AgentBox does not know about the `luxor` provider until `plugin add` records it. A
 plugin runs in-process with full host and credential access, so `plugin add` is the trust boundary;
 see [Security](#security-considerations).
 
@@ -56,12 +56,12 @@ it up ahead of time, expose it as `LUXOR_AUTH_TOKEN`:
 
 ```bash
 export LUXOR_AUTH_TOKEN=lx_...       # or add LUXOR_AUTH_TOKEN=... to ~/.agentbox/secrets.env
-agentbox doctor                      # shows the `tenki:` group
+agentbox doctor                      # shows the `luxor:` group
 ```
 
 Tokens start with `lx_`; `tk_` tokens are still accepted. `LUXOR_API_TOKEN` is accepted as an
 alias, and each `LUXOR_*` variable is read before its `TENKI_*` equivalent (for example
-`TENKI_AUTH_TOKEN`), which is still accepted. `--provider luxor` is an alias of `--provider tenki`.
+`TENKI_AUTH_TOKEN`), which is still accepted.
 Credentials are read from the environment first, then from `~/.agentbox/secrets.env` (mode `0600`); project `.env` files are never harvested. The token is
 never logged and never included in the published package.
 
@@ -79,7 +79,8 @@ agentbox luxor claude                # provider-prefix sugar also works
 ```
 
 Pin it project-wide with `box.provider: luxor` in `agentbox.yaml`, or per box with
-`--provider luxor`. `tenki` still works everywhere `luxor` does.
+`--provider luxor`. The old `tenki` name still works, so boxes and checkpoints created with it stay
+manageable.
 
 ## Resource configuration
 
@@ -95,7 +96,7 @@ first; the `AGENTBOX_TENKI_*` names are still accepted.
 | Workspace          | `AGENTBOX_LUXOR_WORKSPACE_ID` | Defaults to the token's own scope                                          |
 | Session lifetime   | `AGENTBOX_LUXOR_TIMEOUT_MS`   | Seeds the host keepalive loop                                              |
 
-The baked base snapshot id lives in `~/.agentbox/tenki-prepared.json`, managed by this plugin.
+The baked base snapshot id lives in `~/.agentbox/luxor-prepared.json`, managed by this plugin.
 
 ## Agent configuration and credentials
 
@@ -135,7 +136,7 @@ taken live; the source box keeps running.
 
 ## Troubleshooting
 
-- **`unknown provider "luxor"`** (or `"tenki"`): the plugin isn't registered. Run
+- **`unknown provider "luxor"`**: the plugin isn't registered. Run
   `agentbox plugin add @luxorai/agentbox-provider` and confirm with `agentbox plugin list`.
 - **`plugin targets provider SDK vN`**: your `agentbox` CLI is too old. Update to 0.30.0 or newer.
 - **Credentials not found**: check `agentbox doctor`. The token must be in the environment or in
@@ -182,7 +183,7 @@ The full trust model, and how to report a vulnerability privately, are in
 ## Uninstallation
 
 ```bash
-agentbox plugin remove tenki                       # unregister (leaves the npm package installed)
+agentbox plugin remove luxor                       # unregister (leaves the npm package installed)
 npm uninstall -g @luxorai/agentbox-provider
 ```
 
