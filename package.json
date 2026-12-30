@@ -40,7 +40,7 @@
     "url": "https://github.com/LuxorLabs/luxor-agentbox-provider/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "agentbox": {
     "providerApiVersion": 4

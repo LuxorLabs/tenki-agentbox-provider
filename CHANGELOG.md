@@ -18,6 +18,7 @@ working, and no re-bake is needed.
 - New credentials are saved as `LUXOR_AUTH_TOKEN`. `TENKI_*` variables are still read as a fallback.
 - The credential prompt opens the Luxor dashboard.
 - Requires `@luxorai/sandbox` 1.15.0 or newer, in place of `@tenkicloud/sandbox`.
+- Requires Node 22 or newer, as AgentBox and the sandbox SDK already do.
 - The repository is now `LuxorLabs/luxor-agentbox-provider`. Both npm package names are still
   published.
 
