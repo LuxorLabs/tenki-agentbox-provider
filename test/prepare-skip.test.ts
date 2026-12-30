@@ -16,6 +16,7 @@ interface Recorded {
   getSnapshotCalls: string[];
   wrote: { base?: { snapshotId: string } }[];
   closed: number;
+  execs: string[];
 }
 
 const BASE = {
@@ -29,9 +30,11 @@ async function runPrepare(args: {
   snapshotExists: boolean;
   force?: boolean;
   base?: typeof BASE;
+  /** What the guest prints for its user, group and home. */
+  guest?: string;
 }): Promise<{ result: { snapshotName?: string }; rec: Recorded }> {
   vi.resetModules();
-  const rec: Recorded = { createCalls: 0, getSnapshotCalls: [], wrote: [], closed: 0 };
+  const rec: Recorded = { createCalls: 0, getSnapshotCalls: [], wrote: [], closed: 0, execs: [] };
 
   const fakeClient = {
     getSnapshot: (id: string) => {
@@ -67,7 +70,11 @@ async function runPrepare(args: {
     DEFAULT_MAX_DURATION_MS: 2_700_000,
     tenkiBackend: {
       uploadFile: () => Promise.resolve(),
-      exec: () => Promise.resolve({ exitCode: 0, stdout: '', stderr: '' }),
+      exec: (_handle: unknown, cmd: string) => {
+        rec.execs.push(cmd);
+        const stdout = cmd.includes('id -un') ? (args.guest ?? 'tenki\ntenki\n/home/tenki\n') : '';
+        return Promise.resolve({ exitCode: 0, stdout, stderr: '' });
+      },
     },
   }));
   // Host assets don't exist in the test env; the CLI-staged runtime dir is only
@@ -85,7 +92,9 @@ async function runPrepare(args: {
   });
 
   const { prepareTenki } = await import('../src/prepare.js');
-  const result = await prepareTenki({ force: args.force });
+  const result = await prepareTenki({ force: args.force }).catch((err: unknown) => {
+    throw Object.assign(err as Error, { rec });
+  });
   return { result, rec };
 }
 
@@ -129,4 +138,32 @@ describe('prepareTenki skip-fast', () => {
     const { rec } = await runPrepare({ snapshotExists: false });
     expect(rec.closed).toBe(1);
   });
+});
+
+describe('prepareTenki box user', () => {
+  it('bakes for the user the builder reports, not a fixed one', async () => {
+    const { rec } = await runPrepare({
+      snapshotExists: false,
+      guest: 'sandbox\nsandbox\n/home/sandbox\n',
+    });
+    const script = rec.execs.join('\n');
+    expect(script).toContain('usermod -aG docker sandbox');
+    expect(script).toContain('chown -R sandbox:sandbox "/home/sandbox"');
+    expect(script).not.toContain('tenki');
+  });
+
+  it.each(['', 'sandbox\nsandbox\n/\n', 'a b\nsandbox\n/home/sandbox\n'])(
+    'stops before the install, and tears down, when the guest reports %j',
+    async (guest) => {
+      // The values go into root scripts, including a recursive chown of the home.
+      const err = await runPrepare({ snapshotExists: false, guest }).then(
+        () => undefined,
+        (e: Error & { rec: Recorded }) => e,
+      );
+      expect(err?.message).toContain("could not read the base image's user");
+      expect(err?.rec.execs).toHaveLength(1);
+      expect(err?.rec.wrote).toHaveLength(0);
+      expect(err?.rec.closed).toBe(1);
+    },
+  );
 });

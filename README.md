@@ -68,8 +68,9 @@ never logged and never included in the published package.
 ## Basic usage
 
 One-time: bake the AgentBox base image in your Luxor Agent Cloud workspace, then create a box.
-`prepare` boots a throwaway builder from Luxor Sandbox's `sandbox` base, installs tmux, the AgentBox runtime and the coding
-agents, snapshots it, and pins the snapshot id. Every box then boots from that snapshot.
+`prepare` boots a throwaway builder from your workspace's default base image, installs tmux, the
+AgentBox runtime and the coding agents, snapshots it, and pins the snapshot id. Every box then boots
+from that snapshot.
 
 ```bash
 agentbox prepare --provider luxor    # bakes the base image; pins the snapshot id locally
@@ -86,13 +87,13 @@ Because AgentBox does not add config keys for plugin providers, the provider rea
 the generic keys plus its own environment variables. Each `AGENTBOX_LUXOR_*` variable is read
 first; the `AGENTBOX_TENKI_*` names are still accepted.
 
-| Setting            | Where                         | Notes                                                              |
-| ------------------ | ----------------------------- | ------------------------------------------------------------------ |
-| VM size            | `--size` / `box.size`         | `cpu-memory[-disk]` in GB, e.g. `4-8-20`                           |
-| Default checkpoint | `box.defaultCheckpoint`       | Generic key; no per-provider variant                               |
-| Base image         | `AGENTBOX_LUXOR_BASE_IMAGE`   | Luxor Sandbox base image `prepare` layers onto (default `sandbox`) |
-| Workspace          | `AGENTBOX_LUXOR_WORKSPACE_ID` | Defaults to the token's own scope                                  |
-| Session lifetime   | `AGENTBOX_LUXOR_TIMEOUT_MS`   | Seeds the host keepalive loop                                      |
+| Setting            | Where                         | Notes                                                                      |
+| ------------------ | ----------------------------- | -------------------------------------------------------------------------- |
+| VM size            | `--size` / `box.size`         | `cpu-memory[-disk]` in GB, e.g. `4-8-20`                                   |
+| Default checkpoint | `box.defaultCheckpoint`       | Generic key; no per-provider variant                                       |
+| Base image         | `AGENTBOX_LUXOR_BASE_IMAGE`   | Luxor Sandbox base image `prepare` layers onto (default: your workspace's) |
+| Workspace          | `AGENTBOX_LUXOR_WORKSPACE_ID` | Defaults to the token's own scope                                          |
+| Session lifetime   | `AGENTBOX_LUXOR_TIMEOUT_MS`   | Seeds the host keepalive loop                                              |
 
 The baked base snapshot id lives in `~/.agentbox/tenki-prepared.json`, managed by this plugin.
 
@@ -147,8 +148,14 @@ taken live; the source box keeps running.
 - **Attach fails to open a shell**: attach needs `ssh` and `ssh-keygen` on the host. Per-box key
   material lives in `~/.agentbox/boxes/<session-id>/ssh/`; the certificate is re-minted on every
   attach, so deleting that directory is safe and simply regenerates it.
-- **Attach as a different user**: set `AGENTBOX_LUXOR_SSH_USER` if a custom base image does not run
-  as `tenki`.
+- **`step 'apt-packages' failed` with `user 'tenki' does not exist`**: plugin 0.3.1 and older could
+  not bake on base image v2, which new workspaces use and whose user is `sandbox`. Update the plugin
+  and run `agentbox prepare --provider luxor` again.
+- **Do I need to re-bake?** Not for that fix. A base snapshot or checkpoint keeps the user it was
+  baked with, so existing ones keep working. To move an existing base to your workspace's current
+  base image, run `agentbox prepare --provider luxor --force`.
+- **Attach as a different user**: `AGENTBOX_LUXOR_SSH_USER` overrides the SSH login name. The default
+  works on every Luxor base image.
 
 ## Security considerations
 

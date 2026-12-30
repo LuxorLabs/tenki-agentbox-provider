@@ -53,13 +53,47 @@ const BUILDER_MAX_DURATION_MS = 45 * 60_000;
 const BUILDER_READY_TIMEOUT_MS = 240_000;
 
 /**
- * The unprivileged user Tenki's `sandbox` base runs as — its data plane, `run`
- * and `ssh()` all land here. We keep it rather than renaming it to AgentBox's
- * usual `vscode`: renaming the account the platform's own guest agent runs under
- * is a good way to break the session. `/home/vscode` is symlinked to it instead.
+ * The unprivileged account the builder's base image runs as: its data plane,
+ * `run` and `ssh()` all land here. The name depends on the image (`tenki` on base
+ * v1, `sandbox` on v2), so it is read from the guest, never assumed.
+ *
+ * We keep it rather than renaming it to AgentBox's usual `vscode`: renaming the
+ * account the platform's own guest agent runs under is a good way to break the
+ * session. `/home/vscode` is symlinked to its home instead.
  */
-const BOX_USER = 'tenki';
-const BOX_HOME = `/home/${BOX_USER}`;
+export interface BoxUser {
+  name: string;
+  group: string;
+  home: string;
+}
+
+/** Prints the exec user's name, primary group and passwd home, one per line. */
+const BOX_USER_PROBE = [
+  'set -euo pipefail',
+  'id -un',
+  'id -gn',
+  'getent passwd "$(id -u)" | cut -d: -f6',
+].join('\n');
+
+/** Ask the guest which account it runs commands as. */
+export async function resolveBoxUser(handle: CloudHandle): Promise<BoxUser> {
+  const r = await tenkiBackend.exec(handle, BOX_USER_PROBE);
+  const [name = '', group = '', home = ''] = r.stdout.trim().split('\n');
+  // These land unquoted in root scripts, including a recursive chown of the home.
+  const safeName = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+  if (
+    r.exitCode !== 0 ||
+    !safeName.test(name) ||
+    !safeName.test(group) ||
+    !/^\/[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(home)
+  ) {
+    throw new UserFacingError(
+      `tenki prepare: could not read the base image's user (exit ${String(r.exitCode)}): ` +
+        (r.stderr.trim() || JSON.stringify(r.stdout.trim())),
+    );
+  }
+  return { name, group, home };
+}
 
 /** Directory layout every AgentBox box is expected to have. */
 const BOX_DIRS = [
@@ -72,14 +106,8 @@ const BOX_DIRS = [
   '/usr/local/share/agentbox',
 ];
 
-/** Paths chowned to the box user once everything is installed. */
-const OWNED_PATHS = [
-  BOX_HOME,
-  '/workspace',
-  '/run/agentbox',
-  '/var/log/agentbox',
-  '/var/lib/agentbox',
-];
+/** Paths chowned to the box user, with its home, once everything is installed. */
+const OWNED_PATHS = ['/workspace', '/run/agentbox', '/var/log/agentbox', '/var/lib/agentbox'];
 
 /**
  * A provider-neutral runtime asset, taken from the *running CLI* and pushed in
@@ -163,15 +191,17 @@ const AGENT_PACKAGES = ['@anthropic-ai/claude-code', '@openai/codex', 'opencode-
  * Login-shell environment. `box.env` is written per-box at create time, so this
  * only carries what is constant for the image.
  */
-const PROFILE_SH = `# Auto-loaded by login shells; box.env is written at create time.
+const profileSh = (
+  home: string,
+): string => `# Auto-loaded by login shells; box.env is written at create time.
 if [ -r /etc/agentbox/box.env ]; then
   set -a
   . /etc/agentbox/box.env
   set +a
 fi
 case ":$PATH:" in
-  *:${BOX_HOME}/.local/bin:*) : ;;
-  *) PATH=${BOX_HOME}/.local/bin:$PATH ;;
+  *:${home}/.local/bin:*) : ;;
+  *) PATH=${home}/.local/bin:$PATH ;;
 esac
 export PATH
 export COLORTERM=\${COLORTERM:-truecolor}
@@ -196,7 +226,7 @@ export interface PrepareStep {
  * `bash -c` is guaranteed (the backend's exec always uses it), so `pipefail` and
  * heredocs are safe here, unlike in a template build step.
  */
-export function buildInstallPlan(): PrepareStep[] {
+export function buildInstallPlan({ name: user, group, home }: BoxUser): PrepareStep[] {
   const quoted = (paths: readonly string[]): string => paths.map((p) => `"${p}"`).join(' ');
 
   return [
@@ -220,7 +250,7 @@ export function buildInstallPlan(): PrepareStep[] {
         // daemon through this group; Tenki's guest agent starts its exec
         // processes without supplementary groups, so those rely instead on the
         // socket mode the dockerd launcher sets. Both paths are covered.
-        `usermod -aG docker ${BOX_USER}`,
+        `usermod -aG docker ${user}`,
       ].join('\n'),
     },
     {
@@ -244,7 +274,7 @@ export function buildInstallPlan(): PrepareStep[] {
       command: [
         'set -euo pipefail',
         'if ! id vscode >/dev/null 2>&1; then',
-        `  useradd -o -u "$(id -u ${BOX_USER})" -g "$(id -g ${BOX_USER})" -d ${BOX_HOME} -s /bin/bash vscode`,
+        `  useradd -o -u "$(id -u ${user})" -g "$(id -g ${user})" -d ${home} -s /bin/bash vscode`,
         'fi',
         'id vscode >/dev/null',
       ].join('\n'),
@@ -255,7 +285,7 @@ export function buildInstallPlan(): PrepareStep[] {
       // agentbox-ctl hardcodes /home/vscode/... credential paths and the profile
       // shim puts /home/vscode/.local/bin on PATH. A symlink satisfies both
       // without renaming the platform's own user.
-      command: `set -euo pipefail\nln -sfn ${BOX_HOME} /home/vscode`,
+      command: `set -euo pipefail\nln -sfn ${home} /home/vscode`,
     },
     {
       name: 'runtime-assets',
@@ -284,15 +314,15 @@ export function buildInstallPlan(): PrepareStep[] {
       // directory nothing consults and every box starts logged out.
       command: [
         'set -euo pipefail',
-        `mkdir -p ${BOX_HOME}/.claude/skills/agentbox-setup ${BOX_HOME}/.codex \
-  ${BOX_HOME}/.local/share/opencode ${BOX_HOME}/.agentbox-creds/claude \
-  ${BOX_HOME}/.agentbox-creds/codex ${BOX_HOME}/.agentbox-creds/opencode`,
-        `ln -sf ${BOX_HOME}/.agentbox-creds/claude/.credentials.json ${BOX_HOME}/.claude/.credentials.json`,
-        `ln -sf ${BOX_HOME}/.agentbox-creds/codex/auth.json ${BOX_HOME}/.codex/auth.json`,
-        `ln -sf ${BOX_HOME}/.agentbox-creds/opencode/auth.json ${BOX_HOME}/.local/share/opencode/auth.json`,
-        `ln -sf ${BOX_HOME}/.claude/_claude.json ${BOX_HOME}/.claude.json`,
+        `mkdir -p ${home}/.claude/skills/agentbox-setup ${home}/.codex \
+  ${home}/.local/share/opencode ${home}/.agentbox-creds/claude \
+  ${home}/.agentbox-creds/codex ${home}/.agentbox-creds/opencode`,
+        `ln -sf ${home}/.agentbox-creds/claude/.credentials.json ${home}/.claude/.credentials.json`,
+        `ln -sf ${home}/.agentbox-creds/codex/auth.json ${home}/.codex/auth.json`,
+        `ln -sf ${home}/.agentbox-creds/opencode/auth.json ${home}/.local/share/opencode/auth.json`,
+        `ln -sf ${home}/.claude/_claude.json ${home}/.claude.json`,
         // The in-box first-run wizard the setup prompt refers to.
-        `cp /usr/local/share/agentbox/setup-guide.md ${BOX_HOME}/.claude/skills/agentbox-setup/SKILL.md`,
+        `cp /usr/local/share/agentbox/setup-guide.md ${home}/.claude/skills/agentbox-setup/SKILL.md`,
       ].join('\n'),
     },
     {
@@ -309,7 +339,7 @@ export function buildInstallPlan(): PrepareStep[] {
       command: [
         'set -euo pipefail',
         "cat > /etc/profile.d/agentbox.sh <<'AGENTBOX_PROFILE'",
-        PROFILE_SH.trimEnd(),
+        profileSh(home).trimEnd(),
         'AGENTBOX_PROFILE',
         'chmod 0644 /etc/profile.d/agentbox.sh',
       ].join('\n'),
@@ -318,7 +348,7 @@ export function buildInstallPlan(): PrepareStep[] {
       name: 'ownership',
       root: true,
       // Last: the steps above wrote as root, and the box runs unprivileged.
-      command: `set -euo pipefail\nchown -R ${BOX_USER}:${BOX_USER} ${quoted(OWNED_PATHS)}`,
+      command: `set -euo pipefail\nchown -R ${user}:${group} ${quoted([home, ...OWNED_PATHS])}`,
     },
     {
       name: 'verify',
@@ -332,7 +362,7 @@ export function buildInstallPlan(): PrepareStep[] {
         // login shell in the box reaches the daemon without sudo.
         'command -v docker >/dev/null',
         'command -v dockerd >/dev/null',
-        `id -nG ${BOX_USER} | tr ' ' '\\n' | grep -qx docker`,
+        `id -nG ${user} | tr ' ' '\\n' | grep -qx docker`,
         'test -x /usr/local/bin/agentbox-ctl',
         'test -f /etc/claude-code/managed-settings.json',
         'for a in claude codex opencode; do command -v "$a" >/dev/null || { echo "agent $a missing" >&2; exit 1; }; done',
@@ -340,15 +370,15 @@ export function buildInstallPlan(): PrepareStep[] {
         // or the create-time credential seed lands where nothing reads it. A
         // dangling link is expected and fine here: the target file only appears
         // when a box is created.
-        `for l in "${BOX_HOME}/.claude/.credentials.json" "${BOX_HOME}/.codex/auth.json" \
-  "${BOX_HOME}/.local/share/opencode/auth.json" "${BOX_HOME}/.claude.json"; do \
+        `for l in "${home}/.claude/.credentials.json" "${home}/.codex/auth.json" \
+  "${home}/.local/share/opencode/auth.json" "${home}/.claude.json"; do \
   test -L "$l" || { echo "credential pivot missing: $l" >&2; exit 1; }; done`,
-        `test -d "${BOX_HOME}/.agentbox-creds/claude"`,
+        `test -d "${home}/.agentbox-creds/claude"`,
         // The credential seed runs `sudo -u vscode`; without this the seed fails
         // silently-ish at create and boxes start unauthenticated.
         'id vscode >/dev/null',
-        `test "$(id -u vscode)" = "$(id -u ${BOX_USER})"`,
-        `test -f "${BOX_HOME}/.claude/skills/agentbox-setup/SKILL.md"`,
+        `test "$(id -u vscode)" = "$(id -u ${user})"`,
+        `test -f "${home}/.claude/skills/agentbox-setup/SKILL.md"`,
       ].join('\n'),
     },
   ];
@@ -378,11 +408,11 @@ export interface PrepareTenkiResult {
 
 /**
  * Map an SDK `extractDir` onto the box user's home. The SDK's agent specs name
- * `/home/vscode`; that is a symlink to `BOX_HOME` here, but extracting through
+ * `/home/vscode`; that is a symlink to `home` here, but extracting through
  * the real path keeps the bake independent of the link.
  */
-export function boxExtractDir(extractDir: string): string {
-  return extractDir.replace(/^\/home\/vscode(?=\/|$)/, BOX_HOME);
+export function boxExtractDir(extractDir: string, home: string): string {
+  return extractDir.replace(/^\/home\/vscode(?=\/|$)/, home);
 }
 
 /**
@@ -454,6 +484,7 @@ export async function stageHostAgentStatic(
  */
 async function bakeAgentStaticConfig(
   handle: CloudHandle,
+  home: string,
   hostWorkspace: string | undefined,
   agentIds: readonly string[],
   progress: (s: string) => void,
@@ -471,7 +502,7 @@ async function bakeAgentStaticConfig(
 
     for (const st of usable) {
       const remote = `/tmp/agentbox-${st.kind}-static.tar.gz`;
-      const dest = boxExtractDir(st.extractDir);
+      const dest = boxExtractDir(st.extractDir, home);
       progress(`baking ${st.kind} static config`);
       try {
         await tenkiBackend.uploadFile(handle, st.staged.tarballPath as string, remote);
@@ -579,12 +610,15 @@ export async function prepareTenki(opts: PrepareTenkiOptions = {}): Promise<Prep
   progress(`builder ${builder.id} ready`);
 
   try {
+    const boxUser = await resolveBoxUser(handle);
+    progress(`builder runs as ${boxUser.name} (home ${boxUser.home})`);
+
     progress(`uploading ${String(assets.length)} runtime assets`);
     for (const asset of assets) {
       await tenkiBackend.uploadFile(handle, asset.localPath, stagedAssetPath(asset.shared));
     }
 
-    const plan = buildInstallPlan();
+    const plan = buildInstallPlan(boxUser);
     for (const [index, step] of plan.entries()) {
       progress(`[${String(index + 1)}/${String(plan.length)}] ${step.name}`);
       const result = await tenkiBackend.exec(handle, step.command, {
@@ -606,7 +640,13 @@ export async function prepareTenki(opts: PrepareTenkiOptions = {}): Promise<Prep
       }
     }
 
-    await bakeAgentStaticConfig(handle, opts.hostWorkspace, opts.agentIds ?? [], progress);
+    await bakeAgentStaticConfig(
+      handle,
+      boxUser.home,
+      opts.hostWorkspace,
+      opts.agentIds ?? [],
+      progress,
+    );
 
     progress('snapshotting the builder (this takes a minute)');
     const label = snapshotLabel();

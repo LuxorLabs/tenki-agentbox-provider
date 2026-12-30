@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- `agentbox prepare` works on base image v2, which new workspaces use. It reads the user, group and
+  home directory from the builder instead of assuming `tenki` and `/home/tenki`. No re-bake is needed:
+  existing base snapshots and checkpoints keep the user they were baked with.
+
+### Changed
+
+- The exported `buildInstallPlan` and `boxExtractDir` helpers now take the box user and its home.
+
 ## 0.3.1 - 2026-11-17
 
 ### Changed
