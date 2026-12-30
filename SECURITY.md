@@ -5,10 +5,10 @@
 **Please do not open a public issue for a security problem.**
 
 Report it privately through GitHub: go to the
-[Security tab](https://github.com/LuxorLabs/tenki-agentbox-provider/security) and use
+[Security tab](https://github.com/LuxorLabs/luxor-agentbox-provider/security) and use
 **Report a vulnerability**. That opens a private advisory visible only to you and the maintainers.
 
-Useful things to include: the version you are on, what an attacker would need (a Tenki token? host
+Useful things to include: the version you are on, what an attacker would need (a Luxor token? host
 access? a malicious box?), and the smallest reproduction you have. If you are unsure whether
 something counts, report it anyway and we will sort it out.
 
@@ -31,7 +31,7 @@ bake (`prepare`), the attach path, and the published npm artifact.
 
 Out of scope, but please still tell the right people:
 
-- The **Tenki platform** or the `@tenkicloud/sandbox` SDK → report to Tenki.
+- The **Luxor platform** or the `@luxorai/sandbox` SDK → report to Luxor.
 - **AgentBox itself** or `@madarco/agentbox-provider-sdk` → report to
   [madarco/agentbox](https://github.com/madarco/agentbox).
 
@@ -44,7 +44,7 @@ are in fact the documented design:
   AgentBox does not sandbox plugin code — provisioning infrastructure and handling secrets is the
   job. `agentbox plugin add` is the consent boundary. This is inherent to the plugin contract, not a
   flaw in this package.
-- **The Tenki token** is read from the environment or `~/.agentbox/secrets.env` (written atomically
+- **The Luxor token** is read from the environment or `~/.agentbox/secrets.env` (written atomically
   at mode `0600`). It is never logged, never written into a snapshot, and never included in the
   published package. `agentbox doctor` shows it masked.
 - **Credentials are not baked into the base image**, deliberately. `prepare` bakes only static agent
@@ -54,7 +54,7 @@ are in fact the documented design:
   `docker` group, which is root-equivalent by design — in-box Docker requires it. The security
   boundary is the VM, not the in-box user. An agent cannot reach your host filesystem, and host
   operations needing your credentials (`git push`) are brokered by the AgentBox host relay.
-- **Interactive attach trusts the Tenki gateway's TLS rather than an SSH host key.** The SSH session
+- **Interactive attach trusts the Luxor gateway's TLS rather than an SSH host key.** The SSH session
   runs over the gateway's authenticated WebSocket, and the "host" is a session id rather than a
   stable endpoint, so `StrictHostKeyChecking` is off and no host key is pinned. If you override
   `LUXOR_BASE_URL` or `LUXOR_GATEWAY_ADDRESS` (or their legacy `TENKI_*` equivalents), point them

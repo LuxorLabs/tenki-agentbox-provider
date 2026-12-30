@@ -23,7 +23,7 @@ async function capturedTimeout(
     return {
       ...actual,
       createCloudProvider: () => ({
-        name: 'tenki',
+        name: 'luxor',
         create: (r: Record<string, unknown>) => {
           seen = r;
           return Promise.resolve({});
@@ -32,22 +32,22 @@ async function capturedTimeout(
     };
   });
 
-  if (env === undefined) delete process.env.AGENTBOX_TENKI_TIMEOUT_MS;
-  else process.env.AGENTBOX_TENKI_TIMEOUT_MS = env;
+  if (env === undefined) delete process.env.AGENTBOX_LUXOR_TIMEOUT_MS;
+  else process.env.AGENTBOX_LUXOR_TIMEOUT_MS = env;
 
-  const { tenkiProvider } = await import('../src/index.js');
-  await tenkiProvider.create(req as never);
+  const { luxorProvider } = await import('../src/index.js');
+  await luxorProvider.create(req as never);
 
   const opts = seen?.['providerOptions'] as Record<string, unknown> | undefined;
   return opts?.['timeoutMs'] as number | undefined;
 }
 
 beforeEach(() => {
-  delete process.env.AGENTBOX_TENKI_TIMEOUT_MS;
+  delete process.env.AGENTBOX_LUXOR_TIMEOUT_MS;
 });
 
 afterEach(() => {
-  delete process.env.AGENTBOX_TENKI_TIMEOUT_MS;
+  delete process.env.AGENTBOX_LUXOR_TIMEOUT_MS;
   vi.doUnmock('@madarco/agentbox-provider-sdk');
   vi.resetModules();
 });
@@ -57,7 +57,7 @@ describe('provider.create session lifetime', () => {
     expect(await capturedTimeout({ name: 'box' })).toBe(DEFAULT_MAX_DURATION_MS);
   });
 
-  it('uses AGENTBOX_TENKI_TIMEOUT_MS when set', async () => {
+  it('uses AGENTBOX_LUXOR_TIMEOUT_MS when set', async () => {
     expect(await capturedTimeout({ name: 'box' }, '900000')).toBe(900_000);
   });
 
@@ -83,7 +83,7 @@ describe('provider.create session lifetime', () => {
       return {
         ...actual,
         createCloudProvider: () => ({
-          name: 'tenki',
+          name: 'luxor',
           create: (r: Record<string, unknown>) => {
             seen = r;
             return Promise.resolve({});
@@ -91,8 +91,8 @@ describe('provider.create session lifetime', () => {
         }),
       };
     });
-    const { tenkiProvider } = await import('../src/index.js');
-    await tenkiProvider.create({ name: 'box', providerOptions: { size: '4-8' } } as never);
+    const { luxorProvider } = await import('../src/index.js');
+    await luxorProvider.create({ name: 'box', providerOptions: { size: '4-8' } } as never);
     expect(seen?.['providerOptions']).toEqual({ size: '4-8', timeoutMs: DEFAULT_MAX_DURATION_MS });
   });
 });

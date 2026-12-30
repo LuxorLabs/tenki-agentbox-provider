@@ -1,5 +1,5 @@
 /**
- * Standalone helper spawned by `buildTenkiAttach`. Two modes, no interactive
+ * Standalone helper spawned by `buildLuxorAttach`. Two modes, no interactive
  * shell handling of its own:
  *
  *   --proxy      An `ssh` ProxyCommand. Bridges this process's stdin/stdout to
@@ -7,7 +7,7 @@
  *                real `ssh` client speaks the SSH protocol end to end and owns
  *                the PTY, auth, and window-resize handling.
  *
- *   --detached   Pre-start. Runs AGENTBOX_TENKI_INNER_CMD once over the
+ *   --detached   Pre-start. Runs AGENTBOX_LUXOR_INNER_CMD once over the
  *                non-interactive data plane and exits. In detached mode the
  *                inner command only CREATES the tmux session, so there is
  *                nothing to attach to and opening a channel would hang the
@@ -20,14 +20,14 @@
  *
  * Argv: `node attach-helper.cjs (--proxy|--detached) --session-id <id>`
  * Env:
- *   TENKI_AUTH_TOKEN            Tenki credentials (threaded in by build-attach).
- *   AGENTBOX_TENKI_INNER_CMD    Inner bash command (--detached only).
- *   TENKI_BASE_URL,
- *   TENKI_GATEWAY_ADDRESS       Optional control-plane overrides.
+ *   LUXOR_AUTH_TOKEN            Luxor credentials (threaded in by build-attach).
+ *   AGENTBOX_LUXOR_INNER_CMD    Inner bash command (--detached only).
+ *   LUXOR_BASE_URL,
+ *   LUXOR_GATEWAY_ADDRESS       Optional control-plane overrides.
  */
 
-import { TenkiSandbox } from '@tenkicloud/sandbox';
-import { ensureTenkiEnvLoaded } from './env-loader.js';
+import { LuxorSandbox } from '@luxorai/sandbox';
+import { ensureLuxorEnvLoaded } from './env-loader.js';
 
 interface ParsedArgs {
   sessionId: string;
@@ -59,21 +59,21 @@ function parseArgs(argv: string[]): ParsedArgs {
   return { sessionId, mode };
 }
 
-function buildClient(): TenkiSandbox {
-  const authToken = process.env.TENKI_AUTH_TOKEN;
+function buildClient(): LuxorSandbox {
+  const authToken = process.env.LUXOR_AUTH_TOKEN;
   if (!authToken) {
-    process.stderr.write('attach-helper: TENKI_AUTH_TOKEN env is required\n');
+    process.stderr.write('attach-helper: LUXOR_AUTH_TOKEN env is required\n');
     process.exit(2);
   }
-  const opts: ConstructorParameters<typeof TenkiSandbox>[0] = { authToken };
-  if (process.env.TENKI_BASE_URL) opts.baseUrl = process.env.TENKI_BASE_URL;
-  if (process.env.TENKI_GATEWAY_ADDRESS) opts.gatewayAddress = process.env.TENKI_GATEWAY_ADDRESS;
-  return new TenkiSandbox(opts);
+  const opts: ConstructorParameters<typeof LuxorSandbox>[0] = { authToken };
+  if (process.env.LUXOR_BASE_URL) opts.baseUrl = process.env.LUXOR_BASE_URL;
+  if (process.env.LUXOR_GATEWAY_ADDRESS) opts.gatewayAddress = process.env.LUXOR_GATEWAY_ADDRESS;
+  return new LuxorSandbox(opts);
 }
 
 async function main(): Promise<void> {
   const { sessionId, mode } = parseArgs(process.argv.slice(2));
-  ensureTenkiEnvLoaded();
+  ensureLuxorEnvLoaded();
 
   const client = buildClient();
   let session;
@@ -98,9 +98,9 @@ async function main(): Promise<void> {
   }
 
   if (mode === 'detached') {
-    const inner = process.env.AGENTBOX_TENKI_INNER_CMD;
+    const inner = process.env.AGENTBOX_LUXOR_INNER_CMD;
     if (!inner) {
-      process.stderr.write('attach-helper: AGENTBOX_TENKI_INNER_CMD env is required\n');
+      process.stderr.write('attach-helper: AGENTBOX_LUXOR_INNER_CMD env is required\n');
       process.exit(2);
     }
     try {

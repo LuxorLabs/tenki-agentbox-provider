@@ -7,7 +7,7 @@ issue.
 
 ## Getting set up
 
-The package itself runs on Node.js 20 or newer (`engines`). CI runs on 22.
+The package itself runs on Node.js 22 or newer (`engines`). CI runs on 22.
 
 ```bash
 npm install
@@ -38,7 +38,7 @@ export that never made it into `dist/`, fails here and nowhere else.
 
 ## Tests
 
-Tests are **pure** — no network, no live Tenki SDK, no reads of your real home directory. `vitest`,
+Tests are **pure** — no network, no live Luxor SDK, no reads of your real home directory. `vitest`,
 with the SDK seam (`src/sdk.ts`) mocked where a test needs a control plane.
 
 This matters most for `test/prepare-plan.test.ts`. `buildInstallPlan()` is a pure function precisely
@@ -55,23 +55,24 @@ minutes into a live, billable bake. Keep that property — if you change the pla
 - **Comments explain _why_.** Names carry the _what_. If something non-obvious cost you debugging
   time, leave a note — several of the invariants in `src/prepare.ts` and `src/backend.ts` are there
   for exactly that reason, and removing them tends to reintroduce the bug.
-- Keep `provider.name` as `tenki`. The AgentBox CLI resolves `--provider tenki` by matching that
-  string exactly and never falls back.
+- Keep both `luxor` and the legacy `tenki` in `providerModules`. The AgentBox CLI matches
+  `provider.name` exactly, and boxes created before 0.4.0 are saved under `tenki`: without it they
+  can no longer be attached or destroyed.
 - `agentbox.providerApiVersion` in `package.json` must equal the installed SDK's `SDK_API_VERSION`.
   `validate:package` asserts it, because a mismatch is refused at `agentbox plugin add` with a
   confusing error.
 
-## Testing against a real Tenki workspace
+## Testing against a real Luxor workspace
 
-Unit tests cover the logic; the lifecycle needs a real workspace. You need a Tenki auth token in
+Unit tests cover the logic; the lifecycle needs a real workspace. You need a Luxor auth token in
 `LUXOR_AUTH_TOKEN` (or the legacy `TENKI_AUTH_TOKEN`, or `~/.agentbox/secrets.env`) and the published
 AgentBox CLI, 0.30.0 or newer:
 
 ```bash
 npm i -g @madarco/agentbox
 npm run build && agentbox plugin add .    # register this working copy
-agentbox prepare --provider tenki
-agentbox create --provider tenki -n smoke
+agentbox prepare --provider luxor
+agentbox create --provider luxor -n smoke
 ```
 
 Two things to know before you do:
@@ -81,7 +82,7 @@ Two things to know before you do:
   `~/.agentbox/logs/latest.log` rather than blocking on them.
 - **Audit for leaks after any failure.** A failed `prepare` can leave a paused builder named
   `agentbox-prepare` behind, and it is billable until its deadline. `agentbox prune` does **not**
-  cover plugin providers, so check the Tenki dashboard (or list sessions and snapshots through the
+  cover plugin providers, so check the Luxor dashboard (or list sessions and snapshots through the
   SDK) and clean up by hand.
 
 ## Pull requests

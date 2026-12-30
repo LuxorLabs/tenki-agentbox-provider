@@ -1,7 +1,7 @@
 /**
  * Atomic writer for the managed keys this provider owns in
  * `~/.agentbox/secrets.env` — the same store AgentBox's built-in cloud providers
- * use, so a Tenki token sits alongside the rest and `agentbox doctor` finds it.
+ * use, so a Luxor token sits alongside the rest and `agentbox doctor` finds it.
  *
  * The provider SDK does not re-export AgentBox's internal secrets writer, so
  * this is a local implementation of the same contract: strip any prior values

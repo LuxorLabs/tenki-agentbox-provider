@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUnderWorkdir, mapState, parseTenkiSize, previewSlug, safeName } from '../src/backend.js';
+import { isUnderWorkdir, mapState, parseLuxorSize, previewSlug, safeName } from '../src/backend.js';
 
 describe('mapState', () => {
   it('maps running-ish states to running', () => {
@@ -54,44 +54,44 @@ describe('safeName', () => {
 
 describe('isUnderWorkdir', () => {
   it('treats relative paths as under the workdir (RPC resolves them there)', () => {
-    expect(isUnderWorkdir('seed.tar.gz', '/home/tenki')).toBe(true);
-    expect(isUnderWorkdir('sub/dir/file', '/home/tenki')).toBe(true);
+    expect(isUnderWorkdir('seed.tar.gz', '/home/sandbox')).toBe(true);
+    expect(isUnderWorkdir('sub/dir/file', '/home/sandbox')).toBe(true);
   });
 
   it('accepts the workdir itself and paths beneath it', () => {
-    expect(isUnderWorkdir('/home/tenki', '/home/tenki')).toBe(true);
-    expect(isUnderWorkdir('/home/tenki/', '/home/tenki')).toBe(true);
-    expect(isUnderWorkdir('/home/tenki/a/b.txt', '/home/tenki')).toBe(true);
+    expect(isUnderWorkdir('/home/sandbox', '/home/sandbox')).toBe(true);
+    expect(isUnderWorkdir('/home/sandbox/', '/home/sandbox')).toBe(true);
+    expect(isUnderWorkdir('/home/sandbox/a/b.txt', '/home/sandbox')).toBe(true);
     expect(isUnderWorkdir('/workspace/a', '/workspace/')).toBe(true);
   });
 
   it('rejects absolute paths outside the workdir (the exec-bridge case)', () => {
-    expect(isUnderWorkdir('/tmp/agentbox-workspace.tar.gz', '/home/tenki')).toBe(false);
-    expect(isUnderWorkdir('/workspace/x', '/home/tenki')).toBe(false);
+    expect(isUnderWorkdir('/tmp/agentbox-workspace.tar.gz', '/home/sandbox')).toBe(false);
+    expect(isUnderWorkdir('/workspace/x', '/home/sandbox')).toBe(false);
   });
 
   it('is not fooled by a shared name prefix', () => {
-    expect(isUnderWorkdir('/home/tenki-evil/x', '/home/tenki')).toBe(false);
+    expect(isUnderWorkdir('/home/sandbox-evil/x', '/home/sandbox')).toBe(false);
   });
 
   it('normalizes traversal before comparing', () => {
-    expect(isUnderWorkdir('/home/tenki/../etc/passwd', '/home/tenki')).toBe(false);
+    expect(isUnderWorkdir('/home/sandbox/../etc/passwd', '/home/sandbox')).toBe(false);
   });
 });
 
-describe('parseTenkiSize', () => {
+describe('parseLuxorSize', () => {
   it('parses cpu-memory (GB)', () => {
-    expect(parseTenkiSize('4-8')).toEqual({ cpu: 4, memoryGb: 8, diskGb: undefined });
+    expect(parseLuxorSize('4-8')).toEqual({ cpu: 4, memoryGb: 8, diskGb: undefined });
   });
 
   it('parses cpu-memory-disk (GB)', () => {
-    expect(parseTenkiSize('4-8-20')).toEqual({ cpu: 4, memoryGb: 8, diskGb: 20 });
+    expect(parseLuxorSize('4-8-20')).toEqual({ cpu: 4, memoryGb: 8, diskGb: 20 });
   });
 
   it('rejects malformed / non-positive / wrong-arity specs', () => {
     for (const s of ['', '4', '4-8-20-1', '0-8', '4-0', '-1-8', 'a-b', '4.5-8']) {
-      expect(parseTenkiSize(s)).toBeUndefined();
+      expect(parseLuxorSize(s)).toBeUndefined();
     }
-    expect(parseTenkiSize(undefined)).toBeUndefined();
+    expect(parseLuxorSize(undefined)).toBeUndefined();
   });
 });

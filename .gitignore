@@ -3,7 +3,7 @@ dist/
 coverage/
 *.tgz
 
-# Never commit credentials — the Tenki token lives in the environment or in
+# Never commit credentials — the Luxor token lives in the environment or in
 # ~/.agentbox/secrets.env, never in this repo.
 .env
 .env.*

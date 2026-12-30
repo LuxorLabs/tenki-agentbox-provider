@@ -126,19 +126,17 @@ jobs:
 
           npm publish --access public
 
-      # Luxor AI dual publish: the same tarball renamed to @luxorai/agentbox-provider.
-      # Off until a human sets the repository variable LUXORAI_PUBLISH=true after
-      # configuring the @luxorai/agentbox-provider trusted publisher (this repo,
-      # npm-publish.yml, environment npm-publish).
-      - name: Publish @luxorai/agentbox-provider if version is new
-        if: vars.LUXORAI_PUBLISH == 'true'
+      # The package's old name, kept so existing installs still get updates: the
+      # same tarball renamed. It needs its own trusted publisher on npmjs.com
+      # (this repo, npm-publish.yml, environment npm-publish).
+      - name: Publish @tenkicloud/agentbox-provider if version is new
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-          NAME: '@luxorai/agentbox-provider'
+          NAME: '@tenkicloud/agentbox-provider'
           VERSION: ${{ steps.pkg.outputs.version }}
         run: |
           set -euo pipefail
-          dir="$RUNNER_TEMP/luxorai-pkg"
+          dir="$RUNNER_TEMP/legacy-pkg"
           mkdir -p "$dir"
           tarball=$(npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" | tail -n1)
           tar xzf "$RUNNER_TEMP/$tarball" -C "$dir" --strip-components=1
