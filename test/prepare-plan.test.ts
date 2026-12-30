@@ -13,7 +13,10 @@ import {
 } from '../src/prepare.js';
 import { SHARED_RUNTIME_ASSETS } from '@madarco/agentbox-provider-sdk';
 
-const plan = buildInstallPlan();
+const V1 = { name: 'tenki', group: 'tenki', home: '/home/tenki' };
+const V2 = { name: 'sandbox', group: 'sandbox', home: '/home/sandbox' };
+
+const plan = buildInstallPlan(V1);
 const script = plan.map((s) => s.command).join('\n');
 const stepNames = plan.map((s) => s.name);
 
@@ -200,17 +203,31 @@ describe('buildInstallPlan', () => {
   });
 });
 
+describe('buildInstallPlan on a base image with another user', () => {
+  it('names only the resolved user, group and home', () => {
+    // Base image v2 has no `tenki` account, so one leftover name fails the bake.
+    const v2 = buildInstallPlan({ ...V2, group: 'staff' })
+      .map((s) => s.command)
+      .join('\n');
+    expect(v2).not.toContain('tenki');
+    expect(v2).toContain('usermod -aG docker sandbox');
+    expect(v2).toContain('ln -sfn /home/sandbox /home/vscode');
+    expect(v2).toContain('PATH=/home/sandbox/.local/bin:$PATH');
+    expect(v2).toContain('chown -R sandbox:staff "/home/sandbox" "/workspace"');
+  });
+});
+
 describe('boxExtractDir', () => {
   it("rehomes the SDK's /home/vscode paths onto the box user", () => {
-    expect(boxExtractDir('/home/vscode/.claude')).toBe('/home/tenki/.claude');
-    expect(boxExtractDir('/home/vscode/.local/share/opencode')).toBe(
+    expect(boxExtractDir('/home/vscode/.claude', V1.home)).toBe('/home/tenki/.claude');
+    expect(boxExtractDir('/home/vscode/.local/share/opencode', V1.home)).toBe(
       '/home/tenki/.local/share/opencode',
     );
-    expect(boxExtractDir('/home/vscode')).toBe('/home/tenki');
+    expect(boxExtractDir('/home/vscode', V1.home)).toBe('/home/tenki');
   });
 
   it('leaves other paths alone', () => {
-    expect(boxExtractDir('/home/vscodex/.cfg')).toBe('/home/vscodex/.cfg');
-    expect(boxExtractDir('/etc/agentbox')).toBe('/etc/agentbox');
+    expect(boxExtractDir('/home/vscodex/.cfg', V1.home)).toBe('/home/vscodex/.cfg');
+    expect(boxExtractDir('/etc/agentbox', V1.home)).toBe('/etc/agentbox');
   });
 });

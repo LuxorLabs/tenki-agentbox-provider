@@ -53,9 +53,9 @@ const execFileAsync = promisify(execFile);
 const SELF = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Login user inside the box. Tenki's `sandbox` base runs as `tenki`, and the
- * certificate's principals are issued for the session — override only if a
- * custom base image uses a different account.
+ * SSH login name. The gateway checks it against the certificate's principals and
+ * then opens the shell as the box's own user, so `tenki` works on every base
+ * image, including v2 where the account is `sandbox`.
  */
 const SSH_USER = readAgentboxEnv('SSH_USER') || 'tenki';
 
