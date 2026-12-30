@@ -1,21 +1,21 @@
 /**
- * Tenki `CloudBackend` — maps the provider-neutral cloud primitives onto the
- * `@tenkicloud/sandbox` SDK (VMs + pause/resume snapshots).
+ * Luxor `CloudBackend` — maps the provider-neutral cloud primitives onto the
+ * `@luxorai/sandbox` SDK (VMs + pause/resume snapshots).
  * Composed into a full `Provider` by the provider SDK's `createCloudProvider`.
  *
  * Platform shape this backend is built around:
  *   - Boxes boot from a snapshot id: the base snapshot baked by `agentbox
- *     prepare --provider tenki`, or a checkpoint snapshot (`req.snapshot`),
- *     which wins. `backend.provision` gates on `ensureTenkiBaseImage()` (mirrors
+ *     prepare --provider luxor`, or a checkpoint snapshot (`req.snapshot`),
+ *     which wins. `backend.provision` gates on `ensureLuxorBaseImage()` (mirrors
  *     the e2b/hetzner/vercel pattern: `prepare` sidesteps the gate so a cold
  *     install can bootstrap).
  *   - The SDK's high-level `Session` carries both the control-plane handle and
  *     a per-session data plane (`run`, `readFile`/`writeFile`/`fs.*`). We
  *     resolve a fresh `Session` per op via `client.get(sessionId)` — the CLI is
  *     a short-lived process per command, matching e2b's `Sandbox.connect`.
- *   - `CloudHandle.sandboxId` IS the Tenki session id.
+ *   - `CloudHandle.sandboxId` IS the Luxor session id.
  *   - Comms are ConnectRPC + a websocket data plane (no SSH for exec/files);
- *     interactive attach uses `session.ssh()`, wired by `buildTenkiAttach`.
+ *     interactive attach uses `session.ssh()`, wired by `buildLuxorAttach`.
  *   - Preview URLs come from `session.exposePort(port)` — public HTTPS, no
  *     header token (same shape as e2b/vercel).
  *   - `session.pause()` / `session.resume()` give free pause/resume;
@@ -41,16 +41,16 @@ import type {
   CloudState,
 } from '@madarco/agentbox-provider-sdk';
 import type { ExposedPort, Session, SessionState } from './sdk.js';
-import { getTenkiClient } from './sdk.js';
-import { withTenkiRetry } from './retry.js';
-import { ensureTenkiBaseImage, readPreparedState } from './prepared-state.js';
+import { getLuxorClient } from './sdk.js';
+import { withLuxorRetry } from './retry.js';
+import { ensureLuxorBaseImage, readPreparedState } from './prepared-state.js';
 import { sshKeyDir } from './build-attach.js';
 import { readAgentboxEnv } from './env-loader.js';
 
 /** In-box port the cloud WebProxy binds + that we expose as the box's "web" port.
  *  8080 matches the non-privileged convention vercel/e2b use for VMs (the
  *  in-box ctl is told the same value via AGENTBOX_WEB_PROXY_PORT). */
-const TENKI_WEB_PORT = 8080;
+const LUXOR_WEB_PORT = 8080;
 
 /**
  * Per-box session timeout the SDK enforces at create (`maxDurationMs`). The
@@ -161,7 +161,7 @@ export function findExpiringShare(
 }
 
 async function resolveSession(handle: CloudHandle): Promise<Session> {
-  return getTenkiClient().get(handle.sandboxId);
+  return getLuxorClient().get(handle.sandboxId);
 }
 
 /**
@@ -169,12 +169,12 @@ async function resolveSession(handle: CloudHandle): Promise<Session> {
  *
  * A workspace auth token infers its own scope, so this is normally empty and
  * `create` carries no owner fields at all. `AGENTBOX_LUXOR_WORKSPACE_ID` or
- * `AGENTBOX_TENKI_WORKSPACE_ID` (the
+ * `AGENTBOX_LUXOR_WORKSPACE_ID` (the
  * name `prepare` already honors) pins it explicitly, which is what trusted
  * service credentials — valid for more than one workspace — need.
  *
  * Historically this also resolved a `project_id`, which `create` once required
- * and which cost a `whoAmI` round-trip to discover. Tenki removed that
+ * and which cost a `whoAmI` round-trip to discover. Luxor removed that
  * requirement (the proto field is deprecated and `CreateOptions` no longer
  * accepts it), so the lookup is gone with it.
  */
@@ -201,7 +201,7 @@ async function ensureLive(session: Session): Promise<void> {
 
 // --- workdir bridge for file transfer -------------------------------------
 //
-// Tenki's guest-agent file RPC (`writeFileStream`/`readFileStream`) is jailed
+// Luxor's guest-agent file RPC (`writeFileStream`/`readFileStream`) is jailed
 // to the session's configured workdir — an absolute path outside it (the cloud
 // scaffold stages workspace/credential tarballs under `/tmp`) is rejected with
 // `path outside workdir`. `exec` is NOT jailed, so we bridge: write/read through
@@ -263,7 +263,7 @@ async function moveStagedTo(session: Session, relStage: string, remotePath: stri
       // best-effort cleanup of the orphaned stage
     }
     throw new Error(
-      `tenki uploadFile: staging move to ${remotePath} failed (exit ${String(r.exitCode)}): ${decoder.decode(r.stderr).trim()}`,
+      `luxor uploadFile: staging move to ${remotePath} failed (exit ${String(r.exitCode)}): ${decoder.decode(r.stderr).trim()}`,
     );
   }
 }
@@ -285,7 +285,7 @@ async function copyIntoStage(
   const r = await session.run(['bash', '-c', script]);
   if (r.exitCode !== 0) {
     throw new Error(
-      `tenki downloadFile: staging copy from ${remotePath} failed (exit ${String(r.exitCode)}): ${decoder.decode(r.stderr).trim()}`,
+      `luxor downloadFile: staging copy from ${remotePath} failed (exit ${String(r.exitCode)}): ${decoder.decode(r.stderr).trim()}`,
     );
   }
 }
@@ -293,11 +293,11 @@ async function copyIntoStage(
 /**
  * Parse a `cpu-memory` or `cpu-memory-disk` GB size spec (e.g. `4-8` or
  * `4-8-20`) into create-time resources. Returns undefined on malformed input
- * (2 or 3 positive-integer slots). `memory`/`disk` are GB. Tenki applies these
+ * (2 or 3 positive-integer slots). `memory`/`disk` are GB. Luxor applies these
  * at create (`createAndWait`), so `--size` / `box.size` actually changes the
  * box's resources (unlike e2b, whose size is baked at prepare time).
  */
-export function parseTenkiSize(
+export function parseLuxorSize(
   spec: string | undefined,
 ): { cpu: number; memoryGb: number; diskGb?: number } | undefined {
   if (!spec) return undefined;
@@ -308,10 +308,10 @@ export function parseTenkiSize(
   return { cpu: nums[0]!, memoryGb: nums[1]!, diskGb: nums[2] };
 }
 
-export const tenkiBackend: CloudBackend = {
-  name: 'tenki',
+export const luxorBackend: CloudBackend = {
+  name: 'luxor',
 
-  webProxyPort: TENKI_WEB_PORT,
+  webProxyPort: LUXOR_WEB_PORT,
 
   async provision(req: CloudProvisionRequest): Promise<CloudHandle> {
     const log = req.onLog ?? (() => {});
@@ -319,38 +319,38 @@ export const tenkiBackend: CloudBackend = {
     // otherwise the base snapshot baked by `prepare`. The gate throws an
     // actionable "run `agentbox prepare`" error when no base is recorded
     // (prepare itself sidesteps the gate by never calling provision).
-    if (req.snapshot === undefined) ensureTenkiBaseImage();
+    if (req.snapshot === undefined) ensureLuxorBaseImage();
     const snapshotId = req.snapshot ?? readPreparedState().base?.snapshotId;
     if (!snapshotId) {
       throw new Error(
-        'tenki provision: no base snapshot available — `agentbox prepare --provider tenki` must run first',
+        'luxor provision: no base snapshot available — `agentbox prepare --provider luxor` must run first',
       );
     }
 
     // `--size` / `box.size` (a `cpu-memory[-disk]` GB spec, e.g. `4-8`)
-    // overrides the create-time resources when valid; Tenki applies them at
+    // overrides the create-time resources when valid; Luxor applies them at
     // create, so the box actually gets the requested size. Invalid specs fall
     // back to the resolved defaults with a log.
     let cpuCores = req.resources?.cpu ?? 2;
     let memoryMb = (req.resources?.memory ?? 4) * 1024;
     let diskSizeGb = req.resources?.disk ?? 8;
     if (req.size && req.size.trim().length > 0) {
-      const parsed = parseTenkiSize(req.size);
+      const parsed = parseLuxorSize(req.size);
       if (parsed) {
         cpuCores = parsed.cpu;
         memoryMb = parsed.memoryGb * 1024;
         if (parsed.diskGb !== undefined) diskSizeGb = parsed.diskGb;
       } else {
         (req.onLog ?? (() => {}))(
-          `tenki: ignoring invalid size '${req.size}' (expected 'cpu-memory' or 'cpu-memory-disk' GB, e.g. '4-8')`,
+          `luxor: ignoring invalid size '${req.size}' (expected 'cpu-memory' or 'cpu-memory-disk' GB, e.g. '4-8')`,
         );
       }
     }
     const maxDurationMs = req.timeoutMs ?? DEFAULT_MAX_DURATION_MS;
-    const client = getTenkiClient();
+    const client = getLuxorClient();
 
     // Empty for a workspace token (it infers its own scope); set only when
-    // AGENTBOX_TENKI_WORKSPACE_ID pins it.
+    // AGENTBOX_LUXOR_WORKSPACE_ID pins it.
     const { workspaceId } = resolveOwnerScope();
 
     // Split create from wait so a slow/stuck boot can't orphan a billable VM.
@@ -362,7 +362,7 @@ export const tenkiBackend: CloudBackend = {
     //
     // No-retry on the create RPC: it is billable and non-idempotent, and the
     // SDK exposes no idempotency key, so a retry could double-provision.
-    const session = await withTenkiRetry(
+    const session = await withLuxorRetry(
       { method: 'provision', retryOnAmbiguous: false, attemptTimeoutMs: 120_000, backoffMs: [] },
       () =>
         client.create({
@@ -374,7 +374,7 @@ export const tenkiBackend: CloudBackend = {
           memoryMb,
           diskSizeGb,
           // Inbound is required for preview URLs (exposePort); outbound for the
-          // agents' network. Tenki has no domain-allowlist primitive, so
+          // agents' network. Luxor has no domain-allowlist primitive, so
           // req.networkPolicy 'deny-all' maps to allowOutbound:false, else allow.
           allowInbound: true,
           allowOutbound: req.networkPolicy !== 'deny-all',
@@ -395,14 +395,14 @@ export const tenkiBackend: CloudBackend = {
       await session.close().catch(() => undefined);
       throw err;
     }
-    log(`tenki: created session ${session.id} (${req.snapshot ? 'snapshot' : 'image'})`);
+    log(`luxor: created session ${session.id} (${req.snapshot ? 'snapshot' : 'image'})`);
     return { sandboxId: session.id };
   },
 
   async get(sandboxId: string): Promise<CloudHandle | null> {
-    return withTenkiRetry({ method: 'get', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'get', retryOnAmbiguous: true }, async () => {
       try {
-        await getTenkiClient().get(sandboxId);
+        await getLuxorClient().get(sandboxId);
         return { sandboxId };
       } catch (err) {
         if (isGone(err)) return null;
@@ -412,8 +412,8 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async list(): Promise<CloudSandboxSummary[]> {
-    return withTenkiRetry({ method: 'list', retryOnAmbiguous: true }, async () => {
-      const sessions = await getTenkiClient().list();
+    return withLuxorRetry({ method: 'list', retryOnAmbiguous: true }, async () => {
+      const sessions = await getLuxorClient().list();
       const out: CloudSandboxSummary[] = [];
       for (const s of sessions) {
         if (s.metadata?.['agentbox'] !== 'true') continue;
@@ -427,7 +427,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async start(h: CloudHandle): Promise<void> {
-    await withTenkiRetry(
+    await withLuxorRetry(
       { method: 'start', retryOnAmbiguous: true, attemptTimeoutMs: PROVISION_TIMEOUT_MS },
       async () => {
         const session = await resolveSession(h);
@@ -443,7 +443,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async pause(h: CloudHandle): Promise<void> {
-    await withTenkiRetry(
+    await withLuxorRetry(
       { method: 'pause', retryOnAmbiguous: true, attemptTimeoutMs: 120_000 },
       async () => {
         const session = await resolveSession(h);
@@ -464,7 +464,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async destroy(h: CloudHandle): Promise<void> {
-    await withTenkiRetry(
+    await withLuxorRetry(
       { method: 'destroy', retryOnAmbiguous: true, attemptTimeoutMs: 120_000 },
       async () => {
         try {
@@ -487,7 +487,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async state(h: CloudHandle): Promise<CloudState> {
-    return withTenkiRetry({ method: 'state', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'state', retryOnAmbiguous: true }, async () => {
       try {
         const session = await resolveSession(h);
         return mapState(session.state);
@@ -509,7 +509,7 @@ export const tenkiBackend: CloudBackend = {
   ): Promise<void> {
     const deltaMs = Math.max(0, targetDeadlineEpochMs - currentDeadlineEpochMs);
     if (deltaMs === 0) return;
-    await withTenkiRetry({ method: 'renewTimeout', retryOnAmbiguous: true }, async () => {
+    await withLuxorRetry({ method: 'renewTimeout', retryOnAmbiguous: true }, async () => {
       const session = await resolveSession(h);
       await session.extend(deltaMs);
     });
@@ -517,7 +517,7 @@ export const tenkiBackend: CloudBackend = {
 
   async exec(h: CloudHandle, cmd: string, opts?: CloudExecOptions): Promise<CloudExecResult> {
     const timeoutMs = opts?.attemptTimeoutMs ?? 300_000;
-    return withTenkiRetry(
+    return withLuxorRetry(
       {
         method: 'exec',
         retryOnAmbiguous: opts?.noRetry ? false : true,
@@ -529,7 +529,7 @@ export const tenkiBackend: CloudBackend = {
         await ensureLive(session);
         // The scaffold hands us a ready-to-run shell command string (either a
         // shell-quoted argv or a `bash -c '<script>'`). Run it through bash so
-        // pipefail/heredocs/etc. behave uniformly. Tenki's `run` has no
+        // pipefail/heredocs/etc. behave uniformly. Luxor's `run` has no
         // per-exec user field — only `privileged`; map user==='root' to it and
         // otherwise rely on the base image's default user.
         signal.throwIfAborted();
@@ -545,14 +545,14 @@ export const tenkiBackend: CloudBackend = {
           stdout: decoder.decode(r.stdout),
           stderr:
             decoder.decode(r.stderr) +
-            (r.timedOut ? `\ntenki exec: command timed out after ${String(timeoutMs)}ms` : ''),
+            (r.timedOut ? `\nluxor exec: command timed out after ${String(timeoutMs)}ms` : ''),
         };
       },
     );
   },
 
   async uploadFile(h: CloudHandle, localPath: string, remotePath: string): Promise<void> {
-    await withTenkiRetry(
+    await withLuxorRetry(
       { method: 'uploadFile', retryOnAmbiguous: true, attemptTimeoutMs: 300_000 },
       async () => {
         const session = await resolveSession(h);
@@ -577,7 +577,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async downloadFile(h: CloudHandle, remotePath: string, localPath: string): Promise<void> {
-    await withTenkiRetry(
+    await withLuxorRetry(
       { method: 'downloadFile', retryOnAmbiguous: true, attemptTimeoutMs: 300_000 },
       async () => {
         const session = await resolveSession(h);
@@ -609,7 +609,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async listFiles(h: CloudHandle, remoteDir: string): Promise<CloudFileEntry[]> {
-    return withTenkiRetry({ method: 'listFiles', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'listFiles', retryOnAmbiguous: true }, async () => {
       const session = await resolveSession(h);
       await ensureLive(session);
       const entries = await session.list(remoteDir);
@@ -618,7 +618,7 @@ export const tenkiBackend: CloudBackend = {
   },
 
   async previewUrl(h: CloudHandle, port: number): Promise<CloudPreviewUrl> {
-    return withTenkiRetry({ method: 'previewUrl', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'previewUrl', retryOnAmbiguous: true }, async () => {
       const session = await resolveSession(h);
       // Reuse only a PERMANENT share (idempotent across the box's lifetime).
       // Handing back an expiring one would give the caller — and the scaffold's
@@ -637,7 +637,7 @@ export const tenkiBackend: CloudBackend = {
     });
   },
 
-  // Tenki preview URLs are public + browser-usable; expiry maps to ttlMs.
+  // Luxor preview URLs are public + browser-usable; expiry maps to ttlMs.
   // NOTE: the API rejects `slug` + `ttlMs` together (`expires_at is not
   // supported when slug is set`), so an expiring share can't carry our stable
   // slug — we mint a server-assigned URL instead. Re-exposing therefore churns
@@ -647,7 +647,7 @@ export const tenkiBackend: CloudBackend = {
     port: number,
     expiresInSeconds: number,
   ): Promise<CloudPreviewUrl> {
-    return withTenkiRetry({ method: 'signedPreviewUrl', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'signedPreviewUrl', retryOnAmbiguous: true }, async () => {
       const session = await resolveSession(h);
       const ttlMs = Math.max(1, expiresInSeconds) * 1000;
       const shares = await session.listExposedPorts();
@@ -667,7 +667,7 @@ export const tenkiBackend: CloudBackend = {
 
   // Re-mint a share when the cached URL stops responding (host poller).
   async refreshPreviewUrl(h: CloudHandle, port: number): Promise<CloudPreviewUrl> {
-    return withTenkiRetry({ method: 'refreshPreviewUrl', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'refreshPreviewUrl', retryOnAmbiguous: true }, async () => {
       const session = await resolveSession(h);
       // Re-mint the SAME KIND that was there. Unconditionally re-exposing with
       // the stable slug silently promoted an expiring share into a permanent
@@ -700,9 +700,9 @@ export const tenkiBackend: CloudBackend = {
    * from-base boot rather than erroring the user).
    */
   async snapshotExists(snapshotName: string): Promise<boolean> {
-    return withTenkiRetry({ method: 'snapshotExists', retryOnAmbiguous: true }, async () => {
+    return withLuxorRetry({ method: 'snapshotExists', retryOnAmbiguous: true }, async () => {
       try {
-        const snap = await getTenkiClient().getSnapshot(snapshotName);
+        const snap = await getLuxorClient().getSnapshot(snapshotName);
         return snap.state === 'READY';
       } catch {
         return false;

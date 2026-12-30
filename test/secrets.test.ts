@@ -15,10 +15,10 @@ let writeManagedSecrets: typeof import('../src/secrets.js').writeManagedSecrets;
 let secretsEnvPath: typeof import('../src/secrets.js').secretsEnvPath;
 
 beforeEach(async () => {
-  home = mkdtempSync(join(tmpdir(), 'tenki-secrets-'));
+  home = mkdtempSync(join(tmpdir(), 'luxor-secrets-'));
   prevHome = process.env.HOME;
   process.env.HOME = home;
-  delete process.env.TENKI_AUTH_TOKEN;
+  delete process.env.LUXOR_AUTH_TOKEN;
   // Imported after HOME is redirected: os.homedir() reads the env at call time,
   // but importing inside the hook keeps module state fresh per test too.
   const mod = await import('../src/secrets.js');
@@ -29,51 +29,51 @@ beforeEach(async () => {
 afterEach(() => {
   if (prevHome === undefined) delete process.env.HOME;
   else process.env.HOME = prevHome;
-  delete process.env.TENKI_AUTH_TOKEN;
+  delete process.env.LUXOR_AUTH_TOKEN;
   rmSync(home, { recursive: true, force: true });
 });
 
 describe('writeManagedSecrets', () => {
   it('creates the file and the parent directory', () => {
-    writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_new' });
+    writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_new' });
     expect(existsSync(secretsEnvPath())).toBe(true);
-    expect(readFileSync(secretsEnvPath(), 'utf8')).toBe('TENKI_AUTH_TOKEN=tk_new\n');
+    expect(readFileSync(secretsEnvPath(), 'utf8')).toBe('LUXOR_AUTH_TOKEN=lx_new\n');
   });
 
   it('writes at mode 0600 so the token is not world-readable', () => {
-    writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_new' });
+    writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_new' });
     expect(statSync(secretsEnvPath()).mode & 0o777).toBe(0o600);
   });
 
   it('replaces a previous value instead of accumulating duplicates', () => {
-    writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_old' });
-    writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_new' });
+    writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_old' });
+    writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_new' });
     const body = readFileSync(secretsEnvPath(), 'utf8');
-    expect(body).toBe('TENKI_AUTH_TOKEN=tk_new\n');
-    expect(body.match(/TENKI_AUTH_TOKEN/g)).toHaveLength(1);
+    expect(body).toBe('LUXOR_AUTH_TOKEN=lx_new\n');
+    expect(body.match(/LUXOR_AUTH_TOKEN/g)).toHaveLength(1);
   });
 
   it('leaves other providers keys untouched, including `export`-prefixed ones', () => {
     mkdirSync(join(home, '.agentbox'), { recursive: true });
     writeFileSync(
       secretsEnvPath(),
-      ['# creds', 'E2B_API_KEY=e2b_keep', 'export TENKI_AUTH_TOKEN=tk_old', ''].join('\n'),
+      ['# creds', 'E2B_API_KEY=e2b_keep', 'export LUXOR_AUTH_TOKEN=lx_old', ''].join('\n'),
       { mode: 0o600 },
     );
 
-    writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_new' });
+    writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_new' });
 
     const body = readFileSync(secretsEnvPath(), 'utf8');
     expect(body).toContain('# creds');
     expect(body).toContain('E2B_API_KEY=e2b_keep');
-    expect(body).toContain('TENKI_AUTH_TOKEN=tk_new');
+    expect(body).toContain('LUXOR_AUTH_TOKEN=lx_new');
     // The `export `-prefixed old value must be stripped, not left shadowing.
-    expect(body).not.toContain('tk_old');
+    expect(body).not.toContain('lx_old');
   });
 
   it('updates process.env so the running process sees the new token', () => {
-    writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_new' });
-    expect(process.env.TENKI_AUTH_TOKEN).toBe('tk_new');
+    writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_new' });
+    expect(process.env.LUXOR_AUTH_TOKEN).toBe('lx_new');
   });
 
   it('treats an unreadable existing file as empty rather than failing the write', () => {
@@ -86,8 +86,8 @@ describe('writeManagedSecrets', () => {
     if (process.getuid?.() === 0) return;
 
     expect(() =>
-      writeManagedSecrets(['TENKI_AUTH_TOKEN'], { TENKI_AUTH_TOKEN: 'tk_new' }),
+      writeManagedSecrets(['LUXOR_AUTH_TOKEN'], { LUXOR_AUTH_TOKEN: 'lx_new' }),
     ).not.toThrow();
-    expect(readFileSync(secretsEnvPath(), 'utf8')).toBe('TENKI_AUTH_TOKEN=tk_new\n');
+    expect(readFileSync(secretsEnvPath(), 'utf8')).toBe('LUXOR_AUTH_TOKEN=lx_new\n');
   });
 });

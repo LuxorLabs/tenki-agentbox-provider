@@ -1,12 +1,12 @@
 /**
- * `buildTenkiAttach` — the Tenki provider's override of `Provider.buildAttach`.
+ * `buildLuxorAttach` — the Luxor provider's override of `Provider.buildAttach`.
  *
  * ## Why this shells out to real OpenSSH
  *
  * `session.ssh()` is NOT a shell channel: `SSHConnection` is a thin wrapper over
  * a WebSocket carrying the **raw SSH wire protocol**, exposing only
  * `read()/write()/close()`. Writing shell commands into it just gets you the
- * gateway's version banner (`SSH-2.0-Tenki-edge-gateway`) — reaching a shell
+ * gateway's version banner (`SSH-2.0-Luxor-edge-gateway`) — reaching a shell
  * means performing the SSH handshake: key exchange, publickey auth, channel
  * open, PTY request. The data plane is no help either: `session.run` has no
  * tty/pty option, so there is no interactive path through it.
@@ -45,8 +45,8 @@ import {
   type BoxRecord,
   type BuildAttachOptions,
 } from '@madarco/agentbox-provider-sdk';
-import { getTenkiClient, resolveAuthToken } from './sdk.js';
-import { readAgentboxEnv, readTenkiEnv } from './env-loader.js';
+import { getLuxorClient, resolveAuthToken } from './sdk.js';
+import { readAgentboxEnv, readLuxorEnv } from './env-loader.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,8 +54,8 @@ const SELF = dirname(fileURLToPath(import.meta.url));
 
 /**
  * SSH login name. The gateway checks it against the certificate's principals and
- * then opens the shell as the box's own user, so `tenki` works on every base
- * image, including v2 where the account is `sandbox`.
+ * then opens the shell as the box's own user, so this fixed
+ * principal works on every base image, whatever the account is called.
  */
 const SSH_USER = readAgentboxEnv('SSH_USER') || 'tenki';
 
@@ -102,14 +102,14 @@ async function ensureKeypair(sandboxId: string): Promise<{ keyPath: string; publ
         '-N',
         '',
         '-C',
-        `agentbox-tenki-${sandboxId}`,
+        `agentbox-luxor-${sandboxId}`,
         '-q',
         '-f',
         keyPath,
       ]);
     } catch (err) {
       throw new UserFacingError(
-        'tenki attach: could not generate an SSH key — `ssh-keygen` is required ' +
+        'luxor attach: could not generate an SSH key — `ssh-keygen` is required ' +
           '(it ships with OpenSSH, alongside the `ssh` client this attach also needs).\n' +
           (err instanceof Error ? err.message : String(err)),
       );
@@ -121,7 +121,7 @@ async function ensureKeypair(sandboxId: string): Promise<{ keyPath: string; publ
 
 /** Mint a fresh certificate for the keypair and write it where ssh will find it. */
 async function issueCert(sandboxId: string, keyPath: string, publicKey: string): Promise<string> {
-  const cert = await getTenkiClient().issueSandboxSSHCert(sandboxId, publicKey, {
+  const cert = await getLuxorClient().issueSandboxSSHCert(sandboxId, publicKey, {
     ttlMs: CERT_TTL_MS,
   });
   const certPath = `${keyPath}-cert.pub`;
@@ -137,21 +137,21 @@ function shq(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
-export async function buildTenkiAttach(
+export async function buildLuxorAttach(
   box: BoxRecord,
   kind: AttachKind,
   opts?: BuildAttachOptions,
 ): Promise<AttachSpec> {
   const sandboxId = box.cloud?.sandboxId;
   if (!sandboxId) {
-    throw new Error(`tenki box ${box.name} has no sandboxId — record is malformed`);
+    throw new Error(`luxor box ${box.name} has no sandboxId — record is malformed`);
   }
 
   const helper = resolveAttachHelperPath();
   if (!existsSync(helper)) {
     throw new Error(
-      `tenki attach helper not found at ${helper} — the installed ` +
-        '@tenkicloud/agentbox-provider is missing dist/attach-helper.cjs; reinstall the package.',
+      `luxor attach helper not found at ${helper} — the installed ` +
+        '@luxorai/agentbox-provider is missing dist/attach-helper.cjs; reinstall the package.',
     );
   }
 
@@ -161,16 +161,15 @@ export async function buildTenkiAttach(
 
   const env: Record<string, string> = {
     // The ProxyCommand child opens the gateway WebSocket, so it needs the token.
-    TENKI_AUTH_TOKEN: authToken,
+    LUXOR_AUTH_TOKEN: authToken,
     AGENTBOX_HOST_TERM: hostTerm,
     // `ssh -t` propagates the local TERM to the remote PTY.
     TERM: hostTerm,
   };
-  // The helper reads the TENKI_* names; LUXOR_* values are resolved here.
-  const baseUrl = readTenkiEnv('BASE_URL');
-  if (baseUrl) env.TENKI_BASE_URL = baseUrl;
-  const gatewayAddress = readTenkiEnv('GATEWAY_ADDRESS');
-  if (gatewayAddress) env.TENKI_GATEWAY_ADDRESS = gatewayAddress;
+  const baseUrl = readLuxorEnv('BASE_URL');
+  if (baseUrl) env.LUXOR_BASE_URL = baseUrl;
+  const gatewayAddress = readLuxorEnv('GATEWAY_ADDRESS');
+  if (gatewayAddress) env.LUXOR_GATEWAY_ADDRESS = gatewayAddress;
 
   // Detached pre-start: only CREATE the tmux session (renderInnerCommand with
   // `detached:true` emits no trailing `exec tmux attach`). That is a plain
@@ -180,7 +179,7 @@ export async function buildTenkiAttach(
   if (opts?.detached) {
     return {
       argv: [process.execPath, helper, '--detached', '--session-id', sandboxId],
-      env: { ...env, AGENTBOX_TENKI_INNER_CMD: inner },
+      env: { ...env, AGENTBOX_LUXOR_INNER_CMD: inner },
     };
   }
 

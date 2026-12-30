@@ -18,7 +18,7 @@ async function runDestroy(opts: { sessionGone?: boolean }): Promise<{
   closed: number;
 }> {
   vi.resetModules();
-  const home = mkdtempSync(join(tmpdir(), 'tenki-destroy-'));
+  const home = mkdtempSync(join(tmpdir(), 'luxor-destroy-'));
   roots.push(home);
   const keyDir = join(home, 'boxes', 'sess-1', 'ssh');
   mkdirSync(keyDir, { recursive: true });
@@ -27,7 +27,7 @@ async function runDestroy(opts: { sessionGone?: boolean }): Promise<{
   let closed = 0;
   vi.doMock('../src/build-attach.js', () => ({ sshKeyDir: () => keyDir }));
   vi.doMock('../src/sdk.js', () => ({
-    getTenkiClient: () => ({
+    getLuxorClient: () => ({
       get: () => {
         if (opts.sessionGone) {
           const err = new Error('session not found');
@@ -44,8 +44,8 @@ async function runDestroy(opts: { sessionGone?: boolean }): Promise<{
     }),
   }));
 
-  const { tenkiBackend } = await import('../src/backend.js');
-  await tenkiBackend.destroy({ sandboxId: 'sess-1' });
+  const { luxorBackend } = await import('../src/backend.js');
+  await luxorBackend.destroy({ sandboxId: 'sess-1' });
   return { keyDir, closed };
 }
 
@@ -56,7 +56,7 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
 });
 
-describe('tenkiBackend.destroy', () => {
+describe('luxorBackend.destroy', () => {
   it('removes the per-box ssh key material', async () => {
     const { keyDir, closed } = await runDestroy({});
     expect(closed).toBe(1);

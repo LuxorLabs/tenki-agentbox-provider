@@ -1,10 +1,10 @@
 /**
- * Persisted record of what `agentbox prepare --provider tenki` has resolved.
- * Lives at `~/.agentbox/tenki-prepared.json` so the auto-prepare gate
- * (`ensureTenkiBaseImage()`) and `backend.provision` can resolve the base
+ * Persisted record of what `agentbox prepare --provider luxor` has resolved.
+ * Lives at `~/.agentbox/luxor-prepared.json` so the auto-prepare gate
+ * (`ensureLuxorBaseImage()`) and `backend.provision` can resolve the base
  * image every box boots from.
  *
- * Tenki boots a session from a snapshot id.
+ * Luxor boots a session from a snapshot id.
  * The "base" recorded here is the ID of the snapshot carrying
  * the AgentBox runtime (agentbox-ctl, the agents, tmux), captured by
  * `prepare` from a throwaway builder sandbox. Per-box `create` then boots from
@@ -25,8 +25,8 @@ import {
 // readPreparedState refuses an older schema, so a stale file is simply re-baked.
 const SCHEMA = 2 as const;
 
-export interface PreparedTenkiBase {
-  /** Tenki snapshot id the AgentBox runtime is baked into. `create({ snapshotId })` boots from this. */
+export interface PreparedLuxorBase {
+  /** Luxor snapshot id the AgentBox runtime is baked into. `create({ snapshotId })` boots from this. */
   snapshotId: string;
   /** Human-readable snapshot label (informational; ids are what we boot from). */
   snapshotName?: string;
@@ -38,62 +38,61 @@ export interface PreparedTenkiBase {
   createdAt: string;
 }
 
-export interface PreparedTenkiState {
+export interface PreparedLuxorState {
   schema: typeof SCHEMA;
   /** The shared base image ref. Absent until first `agentbox prepare`. */
-  base?: PreparedTenkiBase;
+  base?: PreparedLuxorBase;
 }
 
 export function preparedStatePath(): string {
-  return preparedStatePathFor('tenki');
+  return preparedStatePathFor('luxor');
 }
 
-export function readPreparedState(): PreparedTenkiState {
-  const raw = readPreparedStateRaw('tenki');
-  if (raw === null || typeof raw !== 'object') return { schema: SCHEMA };
-  const parsed = raw as Partial<PreparedTenkiState>;
-  if (parsed.schema !== SCHEMA) {
-    // Unknown/missing schema: refuse to read — the next prepare overwrites it.
-    return { schema: SCHEMA };
+export function readPreparedState(): PreparedLuxorState {
+  // Plugin 0.3.x recorded the base under `tenki`; it stays valid until the next bake.
+  for (const name of ['luxor', 'tenki']) {
+    const raw = readPreparedStateRaw(name) as Partial<PreparedLuxorState> | null;
+    // Unknown/missing schema: refuse to read it.
+    if (raw?.schema === SCHEMA) return { schema: SCHEMA, base: raw.base };
   }
-  return { schema: SCHEMA, base: parsed.base };
+  return { schema: SCHEMA };
 }
 
-export function writePreparedState(state: PreparedTenkiState): void {
-  writePreparedStateRaw('tenki', state);
+export function writePreparedState(state: PreparedLuxorState): void {
+  writePreparedStateRaw('luxor', state);
 }
 
 /** Update one field of the state without forcing callers to read/merge/write. */
-export function updatePreparedState(mutate: (s: PreparedTenkiState) => void): void {
+export function updatePreparedState(mutate: (s: PreparedLuxorState) => void): void {
   const s = readPreparedState();
   mutate(s);
   writePreparedState(s);
 }
 
 /**
- * CURRENT build-context fingerprint for the tenki base. The base is an opaque
- * Tenki snapshot id, so there is no reproducible host-side fingerprint to diff
+ * CURRENT build-context fingerprint for the luxor base. The base is an opaque
+ * Luxor snapshot id, so there is no reproducible host-side fingerprint to diff
  * against. Returning `undefined` makes the cross-provider freshness nudge
  * degrade to "can't tell, don't nag" — the same contract the other providers use
  * when assets can't be resolved.
  */
-export async function currentTenkiBaseFingerprintLive(): Promise<string | undefined> {
+export async function currentLuxorBaseFingerprintLive(): Promise<string | undefined> {
   return undefined;
 }
 
 /**
  * First-use gate. If no base image is recorded, throw an actionable error
- * pointing at `agentbox prepare --provider tenki`. Called by
+ * pointing at `agentbox prepare --provider luxor`. Called by
  * `backend.provision` (so `create` / `claude` trip it but `prepare` itself
  * does not — same shape as the hetzner / vercel / e2b gates).
  */
-export function ensureTenkiBaseImage(): void {
+export function ensureLuxorBaseImage(): void {
   const state = readPreparedState();
   if (state.base !== undefined) return;
   throw new UserFacingError(
-    'no Tenki base image found.\n' +
-      'Run `agentbox prepare --provider tenki` first — it bakes a snapshot carrying the ' +
-      'agentbox runtime (agentbox-ctl, claude/codex/opencode, tmux) in your Tenki ' +
+    'no Luxor base image found.\n' +
+      'Run `agentbox prepare --provider luxor` first — it bakes a snapshot carrying the ' +
+      'agentbox runtime (agentbox-ctl, claude/codex/opencode, tmux) in your Luxor ' +
       'workspace so per-box `create` boots ready in seconds.',
   );
 }

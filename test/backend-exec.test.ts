@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tenkiBackend } from '../src/backend.js';
+import { luxorBackend } from '../src/backend.js';
 
 const { run, get, resume, waitReady, session } = vi.hoisted(() => {
   const run = vi.fn();
@@ -9,7 +9,7 @@ const { run, get, resume, waitReady, session } = vi.hoisted(() => {
   return { run, get: vi.fn(), resume, waitReady, session };
 });
 
-vi.mock('../src/sdk.js', () => ({ getTenkiClient: () => ({ get }) }));
+vi.mock('../src/sdk.js', () => ({ getLuxorClient: () => ({ get }) }));
 
 const handle = { sandboxId: 'exec-test' };
 const encoder = new TextEncoder();
@@ -29,9 +29,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('tenkiBackend.exec', () => {
-  it('passes the command budget, cancellation signal, and execution options to Tenki', async () => {
-    const result = await tenkiBackend.exec(handle, 'printf hello', {
+describe('luxorBackend.exec', () => {
+  it('passes the command budget, cancellation signal, and execution options to Luxor', async () => {
+    const result = await luxorBackend.exec(handle, 'printf hello', {
       attemptTimeoutMs: 1234,
       cwd: '/workspace',
       env: { EXAMPLE: 'value' },
@@ -50,7 +50,7 @@ describe('tenkiBackend.exec', () => {
   });
 
   it('enforces the default five-minute guest budget', async () => {
-    await tenkiBackend.exec(handle, 'true');
+    await luxorBackend.exec(handle, 'true');
     expect(run.mock.calls[0]?.[1]).toMatchObject({ timeoutMs: 300_000 });
   });
 
@@ -63,11 +63,11 @@ describe('tenkiBackend.exec', () => {
     });
 
     await expect(
-      tenkiBackend.exec(handle, 'sleep 10', { attemptTimeoutMs: 1000 }),
+      luxorBackend.exec(handle, 'sleep 10', { attemptTimeoutMs: 1000 }),
     ).resolves.toEqual({
       exitCode: 124,
       stdout: 'partial output',
-      stderr: 'partial error\ntenki exec: command timed out after 1000ms',
+      stderr: 'partial error\nluxor exec: command timed out after 1000ms',
     });
     expect(run).toHaveBeenCalledTimes(1);
   });
@@ -79,7 +79,7 @@ describe('tenkiBackend.exec', () => {
       stderr: encoder.encode('failure'),
       timedOut: false,
     });
-    await expect(tenkiBackend.exec(handle, 'exit 42')).resolves.toEqual({
+    await expect(luxorBackend.exec(handle, 'exit 42')).resolves.toEqual({
       exitCode: 42,
       stdout: '',
       stderr: 'failure',
@@ -95,7 +95,7 @@ describe('tenkiBackend.exec', () => {
         opts.signal.addEventListener('abort', () => reject(opts.signal.reason), { once: true });
       });
     });
-    const result = tenkiBackend.exec(handle, 'sleep 10', {
+    const result = luxorBackend.exec(handle, 'sleep 10', {
       attemptTimeoutMs: 100,
       noRetry: true,
     });
@@ -109,7 +109,7 @@ describe('tenkiBackend.exec', () => {
   it('does not launch a command if resolving the session outlives the attempt', async () => {
     vi.useFakeTimers();
     get.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(session), 200)));
-    const result = tenkiBackend.exec(handle, 'touch marker', {
+    const result = luxorBackend.exec(handle, 'touch marker', {
       attemptTimeoutMs: 100,
       noRetry: true,
     });
@@ -121,7 +121,7 @@ describe('tenkiBackend.exec', () => {
 
   it('resumes a paused session before execution', async () => {
     session.state = 'PAUSED';
-    await tenkiBackend.exec(handle, 'true');
+    await luxorBackend.exec(handle, 'true');
     expect(resume).toHaveBeenCalledTimes(1);
     expect(waitReady).toHaveBeenCalledExactlyOnceWith(300_000);
     expect(run).toHaveBeenCalledTimes(1);

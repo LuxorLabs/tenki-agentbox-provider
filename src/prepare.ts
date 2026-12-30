@@ -1,10 +1,10 @@
 /**
- * `agentbox prepare --provider tenki` — bake the AgentBox base image, then pin it
+ * `agentbox prepare --provider luxor` — bake the AgentBox base image, then pin it
  * as a snapshot so per-box `create` boots ready in seconds.
  *
  * ## Shape: builder sandbox, not the template API
  *
- * Boot a throwaway session from Tenki's plain `sandbox` base, push the runtime in
+ * Boot a throwaway session from Luxor's plain `sandbox` base, push the runtime in
  * over the data plane, run the install with `session.run`, snapshot it, and
  * record the snapshot id. This is the same shape the built-in Vercel and E2B
  * providers use, and it sidesteps every constraint the template API imposes:
@@ -38,9 +38,9 @@ import {
   type CloudHandle,
   type Provider,
 } from '@madarco/agentbox-provider-sdk';
-import { tenkiBackend } from './backend.js';
-import { ensureTenkiCredentials } from './credentials.js';
-import { getTenkiClient, resolveAuthToken } from './sdk.js';
+import { luxorBackend } from './backend.js';
+import { ensureLuxorCredentials } from './credentials.js';
+import { getLuxorClient, resolveAuthToken } from './sdk.js';
 import { readAgentboxEnv } from './env-loader.js';
 import { preparedStatePath, readPreparedState, writePreparedState } from './prepared-state.js';
 
@@ -77,7 +77,7 @@ const BOX_USER_PROBE = [
 
 /** Ask the guest which account it runs commands as. */
 export async function resolveBoxUser(handle: CloudHandle): Promise<BoxUser> {
-  const r = await tenkiBackend.exec(handle, BOX_USER_PROBE);
+  const r = await luxorBackend.exec(handle, BOX_USER_PROBE);
   const [name = '', group = '', home = ''] = r.stdout.trim().split('\n');
   // These land unquoted in root scripts, including a recursive chown of the home.
   const safeName = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
@@ -89,7 +89,7 @@ export async function resolveBoxUser(handle: CloudHandle): Promise<BoxUser> {
     home.split('/').includes('..')
   ) {
     throw new UserFacingError(
-      `tenki prepare: could not read the base image's user (exit ${String(r.exitCode)}): ` +
+      `luxor prepare: could not read the base image's user (exit ${String(r.exitCode)}): ` +
         (r.stderr.trim() || JSON.stringify(r.stdout.trim())),
     );
   }
@@ -238,7 +238,7 @@ export function buildInstallPlan({ name: user, group, home }: BoxUser): PrepareS
       // tmux: the one hard dependency the base image lacks, and every
       // interactive attach runs inside a tmux session.
       //
-      // docker.io: in-box Docker. Verified working on a Tenki VM — cgroup2,
+      // docker.io: in-box Docker. Verified working on a Luxor VM — cgroup2,
       // native overlay2 (not the slow vfs fallback), and the shared
       // `agentbox-dockerd-start` launcher brings the daemon up. Containers do
       // not need nested virtualization, so the absence of /dev/kvm is irrelevant.
@@ -248,7 +248,7 @@ export function buildInstallPlan({ name: user, group, home }: BoxUser): PrepareS
         'apt-get update -qq',
         'apt-get install -y --no-install-recommends tmux docker.io',
         // The agent runs unprivileged. Login shells (attach, tmux) reach the
-        // daemon through this group; Tenki's guest agent starts its exec
+        // daemon through this group; Luxor's guest agent starts its exec
         // processes without supplementary groups, so those rely instead on the
         // socket mode the dockerd launcher sets. Both paths are covered.
         `usermod -aG docker ${user}`,
@@ -268,7 +268,7 @@ export function buildInstallPlan({ name: user, group, home }: BoxUser): PrepareS
       // every box starts logged out. We add it as an ALIAS of the box user
       // (same uid/gid, same home, `-o` to permit the duplicate uid) rather than
       // a separate account: files then land owned by the user the agents
-      // actually run as, and Tenki's own guest agent keeps its identity.
+      // actually run as, and Luxor's own guest agent keeps its identity.
       //
       // The CLI has since switched to `backend.exec(…, { user })` with no
       // in-shell sudo; this step stays harmless once the SDK catches up.
@@ -328,7 +328,7 @@ export function buildInstallPlan({ name: user, group, home }: BoxUser): PrepareS
     },
     {
       name: 'coding-agents',
-      // npm's global prefix is writable by the box user in Tenki's base image, so
+      // npm's global prefix is writable by the box user in Luxor's base image, so
       // this needs no elevation — and installing as the box user keeps the
       // resulting file ownership right.
       timeoutMs: 1_800_000,
@@ -385,16 +385,16 @@ export function buildInstallPlan({ name: user, group, home }: BoxUser): PrepareS
   ];
 }
 
-export interface PrepareTenkiOptions {
+export interface PrepareLuxorOptions {
   name?: string;
   hostWorkspace?: string;
   /** Host agent ids, used to stage one agent at a time when staging them together fails. */
   agentIds?: readonly string[];
   /** Rebake even when a base snapshot is already recorded. */
   force?: boolean;
-  /** Tenki base-image id the builder boots from (default: the workspace default). */
+  /** Luxor base-image id the builder boots from (default: the workspace default). */
   baseImage?: string;
-  /** Tenki workspace to build in (defaults to the token's own scope). */
+  /** Luxor workspace to build in (defaults to the token's own scope). */
   workspaceId?: string;
   cpuCount?: number;
   memoryMB?: number;
@@ -402,8 +402,8 @@ export interface PrepareTenkiOptions {
   onLog?: (line: string) => void;
 }
 
-export interface PrepareTenkiResult {
-  /** The Tenki snapshot id recorded as the base. */
+export interface PrepareLuxorResult {
+  /** The Luxor snapshot id recorded as the base. */
   snapshotName?: string;
 }
 
@@ -506,7 +506,7 @@ async function bakeAgentStaticConfig(
       const dest = boxExtractDir(st.extractDir, home);
       progress(`baking ${st.kind} static config`);
       try {
-        await tenkiBackend.uploadFile(handle, st.staged.tarballPath as string, remote);
+        await luxorBackend.uploadFile(handle, st.staged.tarballPath as string, remote);
         // Extract as the box user (no `root`) so files end up owned by it.
         // --no-same-owner/-permissions because the tarball carries host uids.
         const extract = [
@@ -515,7 +515,7 @@ async function bakeAgentStaticConfig(
           `tar -xzf "${remote}" -C "${dest}" --no-same-permissions --no-same-owner -m`,
           `rm -f "${remote}"`,
         ].join('\n');
-        const r = await tenkiBackend.exec(handle, extract, { attemptTimeoutMs: 300_000 });
+        const r = await luxorBackend.exec(handle, extract, { attemptTimeoutMs: 300_000 });
         if (r.exitCode !== 0) {
           progress(
             `WARNING: ${st.kind} static config did not extract (exit ${String(r.exitCode)}) — continuing`,
@@ -541,7 +541,7 @@ async function bakeAgentStaticConfig(
  */
 async function snapshotExists(snapshotId: string): Promise<boolean> {
   try {
-    const snap = await getTenkiClient().getSnapshot(snapshotId);
+    const snap = await getLuxorClient().getSnapshot(snapshotId);
     return snap.state === undefined || snap.state === 'READY';
   } catch {
     return false;
@@ -554,17 +554,17 @@ function snapshotLabel(): string {
   return `agentbox-base-${stamp}`.toLowerCase();
 }
 
-export async function prepareTenki(opts: PrepareTenkiOptions = {}): Promise<PrepareTenkiResult> {
-  await ensureTenkiCredentials();
+export async function prepareLuxor(opts: PrepareLuxorOptions = {}): Promise<PrepareLuxorResult> {
+  await ensureLuxorCredentials();
   resolveAuthToken(); // fail loud before any RPC if creds are missing
-  const client = getTenkiClient();
+  const client = getLuxorClient();
   const log = opts.onLog ?? ((): void => {});
-  const progress = (s: string): void => log(`prepare-tenki: ${s}`);
+  const progress = (s: string): void => log(`prepare-luxor: ${s}`);
 
   const existing = readPreparedState();
   if (!opts.force && existing.base) {
     // Confirm the recorded snapshot still EXISTS before skipping. The pin lives
-    // on the host but snapshots live in a Tenki workspace, so it goes stale two
+    // on the host but snapshots live in a Luxor workspace, so it goes stale two
     // ways: the snapshot is deleted, or the token now points at a different
     // workspace. Skipping blindly would defer the failure to `create`, which
     // surfaces it as an opaque platform error instead of "re-bake your base".
@@ -616,13 +616,13 @@ export async function prepareTenki(opts: PrepareTenkiOptions = {}): Promise<Prep
 
     progress(`uploading ${String(assets.length)} runtime assets`);
     for (const asset of assets) {
-      await tenkiBackend.uploadFile(handle, asset.localPath, stagedAssetPath(asset.shared));
+      await luxorBackend.uploadFile(handle, asset.localPath, stagedAssetPath(asset.shared));
     }
 
     const plan = buildInstallPlan(boxUser);
     for (const [index, step] of plan.entries()) {
       progress(`[${String(index + 1)}/${String(plan.length)}] ${step.name}`);
-      const result = await tenkiBackend.exec(handle, step.command, {
+      const result = await luxorBackend.exec(handle, step.command, {
         ...(step.root ? { user: 'root' as const } : {}),
         ...(step.timeoutMs ? { attemptTimeoutMs: step.timeoutMs } : {}),
       });
@@ -635,7 +635,7 @@ export async function prepareTenki(opts: PrepareTenkiOptions = {}): Promise<Prep
           .slice(-12)
           .join('\n');
         throw new UserFacingError(
-          `tenki prepare: step '${step.name}' failed (exit ${String(result.exitCode)})` +
+          `luxor prepare: step '${step.name}' failed (exit ${String(result.exitCode)})` +
             (detail ? `:\n${detail}` : ''),
         );
       }
@@ -685,8 +685,8 @@ export async function prepareTenki(opts: PrepareTenkiOptions = {}): Promise<Prep
 }
 
 /** Provider-level binding used by the CLI's `prepare` command. */
-export const prepareTenkiProvider: NonNullable<Provider['prepare']> = (req) =>
-  prepareTenki({
+export const prepareLuxorProvider: NonNullable<Provider['prepare']> = (req) =>
+  prepareLuxor({
     name: req.name,
     hostWorkspace: req.hostWorkspace ?? process.cwd(),
     // The CLI keys this by every agent id it knows; the plugin's own registry is empty.

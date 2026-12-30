@@ -1,6 +1,6 @@
 {
-  "name": "@tenkicloud/agentbox-provider",
-  "version": "0.3.2",
+  "name": "@luxorai/agentbox-provider",
+  "version": "0.4.0",
   "description": "Luxor Sandbox provider plugin for AgentBox: run coding agents in Luxor Agent Cloud VMs",
   "license": "MIT",
   "author": "Luxor Labs",
@@ -29,16 +29,15 @@
     "luxor-agent-cloud",
     "sandbox",
     "vm",
-    "coding-agent",
-    "tenki"
+    "coding-agent"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LuxorLabs/tenki-agentbox-provider.git"
+    "url": "git+https://github.com/LuxorLabs/luxor-agentbox-provider.git"
   },
   "homepage": "https://luxor.ai",
   "bugs": {
-    "url": "https://github.com/LuxorLabs/tenki-agentbox-provider/issues"
+    "url": "https://github.com/LuxorLabs/luxor-agentbox-provider/issues"
   },
   "engines": {
     "node": ">=20"
@@ -66,7 +65,7 @@
   "dependencies": {
     "@clack/prompts": "^0.9.0",
     "@madarco/agentbox-provider-sdk": "^4",
-    "@tenkicloud/sandbox": "^1.5.3"
+    "@luxorai/sandbox": "^1.15.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.1",

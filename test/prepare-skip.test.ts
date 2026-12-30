@@ -1,7 +1,7 @@
 /**
  * `prepare`'s skip-fast path.
  *
- * The recorded base pin lives on the HOST but the snapshot lives in a Tenki
+ * The recorded base pin lives on the HOST but the snapshot lives in a Luxor
  * WORKSPACE, so the two drift apart in normal use: the snapshot gets deleted, or
  * the token starts pointing at a different workspace. Skipping on the strength of
  * the local record alone defers the failure to `create`, which reports it as an
@@ -25,7 +25,7 @@ const BASE = {
   createdAt: '2026-07-01T00:00:00.000Z',
 };
 
-/** Drive prepareTenki against a faked control plane. No network, no VM. */
+/** Drive prepareLuxor against a faked control plane. No network, no VM. */
 async function runPrepare(args: {
   snapshotExists: boolean;
   force?: boolean;
@@ -56,19 +56,19 @@ async function runPrepare(args: {
       }),
   };
 
-  vi.doMock('../src/credentials.js', () => ({ ensureTenkiCredentials: () => Promise.resolve() }));
+  vi.doMock('../src/credentials.js', () => ({ ensureLuxorCredentials: () => Promise.resolve() }));
   vi.doMock('../src/sdk.js', () => ({
     resolveAuthToken: () => 'tk_test',
-    getTenkiClient: () => fakeClient,
+    getLuxorClient: () => fakeClient,
   }));
   vi.doMock('../src/prepared-state.js', () => ({
     readPreparedState: () => ({ schema: 2, base: args.base ?? BASE }),
     writePreparedState: (s: { base?: { snapshotId: string } }) => rec.wrote.push(s),
-    preparedStatePath: () => '/tmp/tenki-prepared-test.json',
+    preparedStatePath: () => '/tmp/luxor-prepared-test.json',
   }));
   vi.doMock('../src/backend.js', () => ({
     DEFAULT_MAX_DURATION_MS: 2_700_000,
-    tenkiBackend: {
+    luxorBackend: {
       uploadFile: () => Promise.resolve(),
       exec: (_handle: unknown, cmd: string) => {
         rec.execs.push(cmd);
@@ -91,8 +91,8 @@ async function runPrepare(args: {
     };
   });
 
-  const { prepareTenki } = await import('../src/prepare.js');
-  const result = await prepareTenki({ force: args.force }).catch((err: unknown) => {
+  const { prepareLuxor } = await import('../src/prepare.js');
+  const result = await prepareLuxor({ force: args.force }).catch((err: unknown) => {
     throw Object.assign(err as Error, { rec });
   });
   return { result, rec };
@@ -107,7 +107,7 @@ afterEach(() => {
   vi.doUnmock('@madarco/agentbox-provider-sdk');
 });
 
-describe('prepareTenki skip-fast', () => {
+describe('prepareLuxor skip-fast', () => {
   it('skips the bake when the recorded snapshot still exists', async () => {
     const { result, rec } = await runPrepare({ snapshotExists: true });
     expect(rec.getSnapshotCalls).toEqual([BASE.snapshotId]);
@@ -140,7 +140,7 @@ describe('prepareTenki skip-fast', () => {
   });
 });
 
-describe('prepareTenki box user', () => {
+describe('prepareLuxor box user', () => {
   it('bakes for the user the builder reports, not a fixed one', async () => {
     const { rec } = await runPrepare({
       snapshotExists: false,

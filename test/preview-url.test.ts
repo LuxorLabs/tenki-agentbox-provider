@@ -1,7 +1,7 @@
 /**
  * Preview-share selection.
  *
- * Tenki mints two kinds of share for a port and they are mutually exclusive: the
+ * Luxor mints two kinds of share for a port and they are mutually exclusive: the
  * API rejects `slug` + `ttlMs` together, so a share either carries our stable
  * slug and never expires, or it carries a server-assigned URL and an
  * `expiresAt`. The three preview methods each want a specific kind, and the
@@ -76,7 +76,7 @@ interface Recorded {
 /** Drive one backend method against a fake session holding `shares`. */
 async function withShares(
   shares: unknown[],
-): Promise<{ backend: typeof import('../src/backend.js').tenkiBackend; rec: Recorded }> {
+): Promise<{ backend: typeof import('../src/backend.js').luxorBackend; rec: Recorded }> {
   vi.resetModules();
   const rec: Recorded = { unexposed: [], exposed: [] };
   const session = {
@@ -94,10 +94,10 @@ async function withShares(
   };
   vi.doMock('../src/sdk.js', () => ({
     resolveAuthToken: () => 'tk_test',
-    getTenkiClient: () => ({ get: () => Promise.resolve(session) }),
+    getLuxorClient: () => ({ get: () => Promise.resolve(session) }),
   }));
-  const { tenkiBackend } = await import('../src/backend.js');
-  return { backend: tenkiBackend, rec };
+  const { luxorBackend } = await import('../src/backend.js');
+  return { backend: luxorBackend, rec };
 }
 
 afterEach(() => {
